@@ -1,0 +1,311 @@
+import { useSyncExternalStore } from 'react'
+import type { Direction, Plan, ProjectCard, Proposal, Status, Taste } from './core/protocol.ts'
+import type { Component } from './core/library.ts'
+import { start, type Play } from './core/play.ts'
+import { withScale } from './core/taste.ts'
+import { DEFAULT_SYSTEM, type Stage, type System } from './core/tokens.ts'
+import { upgrade, type Node } from './core/tree.ts'
+
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Screen {
+  id: string; name: string; stage: Stage; width: number; x: number; y: number
+  /** Designs are layers, prototypes are HTML. The other one stays empty. */
+  nodes: Node[]; html: string
+  /** The prototype screen a finished screen was made from. */
+  from: string
+}
+/** Moodboard pictures and design references live on separate canvases. */
+export type Board = 'mood' | 'design'
+export interface Ref extends Rect { id: string; name: string; src: string; board: Board }
+/** A website on the moodboard. Its snapshots are pictures of their own beside it. */
+export interface Site extends Rect { id: string; url: string; title: string; /** Measured fonts, colors and corners. */ facts: string; error: string }
+export interface Mark {
+  id: string; label: string
+  /** The screen or reference it sits on, with rect in that item's own coordinates. */
+  item: string; rect: Rect
+  /** Layers of a design, or element ids of a prototype. */
+  nodes: string[]
+  note: string
+  /** once: change this screen. rule: change the component, on every screen and from now on. */
+  scope: 'once' | 'rule'
+  /** The last question about it and what the AI said. */
+  ask: string; answer: string
+}
+export interface Project {
+  name: string
+  /** What the person wants to make, in their own words. */
+  idea: string
+  sites: Site[]; refs: Ref[]; marks: Mark[]
+  /** The AI's summary of the moodboard. of: the board it was made from. said: what the person wanted different. */
+  taste: (Taste & { of: string; said: string[] }) | null
+  /** The one the person approved. */
+  direction: Direction | null
+  system: System; screens: Screen[]; brief: string
+  stack: string; plan: Plan | null
+  /** Name of the folder the code goes into, set when building starts. */
+  folder: string
+}
+
+export type StepId = 'mood' | 'system' | 'prototype' | 'brief' | 'design' | 'build'
+/** try: clicks go into the design, so tabs, dialogs and hover work right on the canvas. */
+export type Tool = 'select' | 'mark' | 'try' | 'pan'
+export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string } | { type: 'node'; screen: string; id: string } | null
+
+export interface Job {
+  kind: 'screen' | 'rule' | 'brief' | 'why' | 'taste' | 'roles' | 'plan' | 'build'
+  /** What is being changed, if anything: a screen, or the highlight a question is about. */
+  target: string
+  label: string
+  started: number
+  layers: number
+  draft: (Omit<Screen, 'id' | 'from'> & { components: Component[] }) | null
+  /** An existing screen as it looks halfway through a change. The project itself only changes once the answer is complete and checked. */
+  live: { nodes: Node[]; html: string; components: Component[]; at: string } | null
+  text: string
+  stop: () => void
+}
+
+export interface State {
+  /** The open project. '' shows all projects. */
+  id: string
+  cards: ProjectCard[] | null
+  project: Project
+  past: Project[]
+  future: Project[]
+  step: StepId
+  /** The open page of the design system: a group, "preview", or "component:" and its name. */
+  section: string
+  tool: Tool
+  /** Shows the edges of every group and layer. */
+  outline: boolean
+  /** What was clicked open on each screen while trying it. */
+  play: Record<string, Play>
+  sel: Selection
+  /** The screen the prompt box will change. '' means a new screen. */
+  target: string
+  /** References left out of the next request. */
+  off: string[]
+  view: { x: number; y: number; z: number }
+  job: Job | null
+  /** Websites that are being opened right now. */
+  opening: string[]
+  proposal: Proposal | null
+  notice: { text: string; bad: boolean; undo?: () => void } | null
+  status: Status | null
+  save: 'loading' | 'saved' | 'saving' | 'failed'
+  /** Why the project could not be opened. */
+  error: string
+}
+
+const EMPTY: Project = {
+  name: 'Untitled project', idea: '', sites: [], refs: [], marks: [], taste: null, direction: null,
+  system: DEFAULT_SYSTEM, screens: [], brief: '', stack: '', plan: null, folder: '',
+}
+const FRESH = {
+  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', tool: 'select', outline: false, play: {}, sel: null, target: '', off: [], view: { x: 80, y: 96, z: 0.5 },
+  job: null, opening: [], proposal: null, notice: null, save: 'loading', error: '',
+} satisfies Partial<State>
+
+let state: State = { ...FRESH, id: '', cards: null, status: null }
+const listeners = new Set<() => void>()
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
+
+export const get = () => state
+export const use = <T,>(pick: (s: State) => T): T => useSyncExternalStore(subscribe, () => pick(state))
+
+export function set(patch: Partial<State>) {
+  state = { ...state, ...patch }
+  listeners.forEach((f) => f())
+}
+
+export const newId = () => crypto.randomUUID().slice(0, 8)
+export const say = (text: string, bad = false, undo?: () => void) => set({ notice: { text, bad, undo } })
+
+let lastTag = ''
+let lastAt = 0
+
+/** Changes the project and records undo. Quick changes with the same tag (a drag, typing) become one undo step. */
+export function edit(change: (p: Project) => Project, tag = '') {
+  const project = change(state.project)
+  if (project === state.project) return
+  const same = tag !== '' && tag === lastTag && Date.now() - lastAt < 1000
+  lastTag = tag
+  lastAt = Date.now()
+  // The success message carries an Undo button, which would undo the wrong thing after a newer edit.
+  const notice = state.notice?.bad ? state.notice : null
+  set({ project, notice, past: same ? state.past : [...state.past.slice(-99), state.project], future: [] })
+  scheduleSave()
+}
+
+export function undo() {
+  const project = state.past.at(-1)
+  if (!project) return
+  lastTag = ''
+  set({ project, past: state.past.slice(0, -1), future: [state.project, ...state.future], notice: null })
+  scheduleSave()
+}
+
+export function redo() {
+  const [project, ...future] = state.future
+  if (!project) return
+  lastTag = ''
+  set({ project, past: [...state.past, state.project], future })
+  scheduleSave()
+}
+
+export const editSystem = (patch: Partial<System>, tag = '') =>
+  edit((p) => ({ ...p, system: { ...p.system, ...patch } }), tag)
+export const editScreen = (id: string, patch: Partial<Screen>, tag = '') =>
+  edit((p) => ({ ...p, screens: p.screens.map((s) => (s.id === id ? { ...s, ...patch } : s)) }), tag)
+export const editMark = (id: string, patch: Partial<Mark>, tag = '') =>
+  edit((p) => ({ ...p, marks: p.marks.map((m) => (m.id === id ? { ...m, ...patch } : m)) }), tag)
+export const editNode = (screen: string, id: string, patch: Partial<Node>, tag = '') =>
+  edit((p) => ({
+    ...p,
+    screens: p.screens.map((s) => (s.id === screen ? { ...s, nodes: s.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) } : s)),
+  }), tag)
+
+/** Which tab, dialog and so on a screen shows right now. */
+export const playOf = (s: Screen, all: State['play']) => all[s.id] ?? start(s.nodes)
+
+export const boardOf = (step: StepId): Board => (step === 'mood' ? 'mood' : 'design')
+
+/** What the canvas shows in a step. */
+export function onCanvas(p: Project, step: StepId) {
+  const board = boardOf(step)
+  const refs = p.refs.filter((r) => r.board === board)
+  const screens = board === 'mood' ? [] : p.screens.filter((s) => step === 'design' || s.stage === 'wire')
+  const ids = new Set([...refs, ...screens].map((i) => i.id))
+  return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
+}
+
+export function go(step: StepId) {
+  const { screens } = state.project
+  const keep = screens.some((s) => s.id === state.target && (s.stage === (step === 'design' ? 'styled' : 'wire') || step === 'design'))
+  // Designing starts on the first prototype screen that has no design yet.
+  const next = step === 'design' ? screens.find((s) => s.stage === 'wire' && !screens.some((d) => d.from === s.id))?.id : ''
+  set({ step, sel: null, tool: 'select', notice: null, target: keep ? state.target : next ?? '' })
+  scheduleSave()
+}
+
+// ---------- saving ----------
+
+let timer: ReturnType<typeof setTimeout> | undefined
+let writing: Promise<void> | null = null
+let dirty = false
+
+// Leaving with unsaved work asks first, and saves while the question is open.
+window.addEventListener('beforeunload', (e) => {
+  if (!dirty) return
+  e.preventDefault()
+  clearTimeout(timer)
+  void write()
+})
+
+function scheduleSave() {
+  if (state.save === 'loading') return
+  dirty = true
+  clearTimeout(timer)
+  timer = setTimeout(write, 500)
+}
+
+const put = (id: string, body: string) => fetch(`/api/projects/${id}`, { method: 'PUT', body }).then((r) => r.ok, () => false)
+
+async function write() {
+  clearTimeout(timer)
+  while (writing) await writing
+  if (!dirty) return
+  dirty = false
+  set({ save: 'saving' })
+  writing = put(state.id, JSON.stringify({ ...state.project, step: state.step })).then((ok) => { if (!ok) dirty = true; set({ save: ok ? 'saved' : 'failed' }) })
+  await writing
+  writing = null
+}
+
+// ---------- projects ----------
+
+/** Shows the project named in the address, or all of them. */
+export async function route() {
+  const id = location.hash.match(/^#\/p\/([a-z0-9-]+)$/)?.[1] ?? ''
+  if (id === state.id && (id ? state.save !== 'loading' : state.cards)) return
+  state.job?.stop()
+  if (dirty) await write()
+  if (state.save === 'failed') {
+    // Leaving now would lose the last changes.
+    history.replaceState(null, '', `#/p/${state.id}`)
+    return say('Your last changes are not saved. Start the server again, then go back.', true)
+  }
+  dirty = false
+  set({ ...FRESH, id, cards: null })
+  try {
+    if (!id) {
+      const cards = await allCards()
+      if (state.id === id) set({ cards })
+      return
+    }
+    const saved = await call<(Project & { step: StepId }) | null>(`/api/projects/${id}`)
+    if (state.id !== id) return
+    if (!saved) throw new Error('There is no project at this address.')
+    const { step, ...project } = upgrade(saved)
+    set({
+      project: {
+        ...EMPTY, ...project, direction: project.direction && withScale(project.direction),
+        taste: project.taste ? { ...project.taste, directions: project.taste.directions.map(withScale) } : null,
+      }, save: 'saved',
+    })
+    go(step)
+  } catch (e) {
+    if (state.id === id) set({ error: e instanceof Error ? e.message : String(e) })
+  }
+}
+
+async function call<T>(path: string, method = 'GET'): Promise<T> {
+  const res = await fetch(path, { method })
+  if (!res.ok) throw new Error((await res.text()) || 'The local server did not answer.')
+  return res.json()
+}
+
+const allCards = async () => (await call<ProjectCard[]>('/api/projects')).map((c) => {
+  const { system, screens: [screen] } = upgrade({ system: c.system, screens: c.screen ? [c.screen] : [] })
+  return { ...c, system, screen: screen ?? null }
+})
+const refresh = async () => set({ cards: await allCards() })
+const orSay = (work: () => Promise<unknown>) => work().catch((e) => say(e instanceof Error ? e.message : String(e), true))
+
+export const openProject = (id: string) => { location.hash = id ? `#/p/${id}` : '' }
+
+const add = async (project: object) => {
+  const id = newId()
+  if (!(await put(id, JSON.stringify(project)))) throw new Error('The project could not be saved. Is the server running?')
+  return id
+}
+
+export const createProject = () => orSay(async () => openProject(await add({ ...EMPTY, step: 'mood' })))
+export const copyProject = (id: string) => orSay(async () => {
+  const p = await call<Project>(`/api/projects/${id}`)
+  // The copy starts its own code folder.
+  await add({ ...p, name: `${p.name} copy`, folder: '' })
+  await refresh()
+})
+export const renameProject = (id: string, name: string) => orSay(async () => {
+  const p = await call<Project>(`/api/projects/${id}`)
+  await put(id, JSON.stringify({ ...p, name }))
+  await refresh()
+})
+export const deleteProject = (id: string, name: string) => orSay(async () => {
+  await call(`/api/projects/${id}`, 'DELETE')
+  await refresh()
+  say(`${name} deleted.`, false, () => orSay(async () => { await call(`/api/projects/${id}`, 'POST'); set({ notice: null }); await refresh() }))
+})
+
+export const checkStatus = async () => {
+  set({ status: null })
+  const status = await fetch('/api/status').then((r) => r.json(), () => ({ connected: false, reason: 'The local server is not running.' }))
+  set({ status })
+}
+
+/** The "Check again" button: says why when it still doesn't work. */
+export const recheck = async () => {
+  await checkStatus()
+  if (!state.status!.connected) say(state.status!.reason, true)
+}

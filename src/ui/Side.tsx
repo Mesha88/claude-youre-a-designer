@@ -1,0 +1,285 @@
+import { useMemo } from 'react'
+import { Blocks, ChevronRight, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
+import { openSite, removeSelected } from '../ai.ts'
+import { lookUp } from '../core/library.ts'
+import { actions, condition } from '../core/play.ts'
+import { drawn } from '../core/tokens.ts'
+import { ICONS, type Node } from '../core/tree.ts'
+import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
+import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
+import { makeComponent, openComponent } from '../library.ts'
+import { edit, editNode, editScreen, onCanvas, set, use, type Screen } from '../store.ts'
+import { fit, markLayer } from './Canvas.tsx'
+import { Field, Row } from './controls.tsx'
+import { StyleFields } from './StyleFields.tsx'
+
+export const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
+
+export function LayersPanel() {
+  const project = use((s) => s.project)
+  const { sel, step, target } = { sel: use((s) => s.sel), step: use((s) => s.step), target: use((s) => s.target) }
+  const { refs, screens, sites, marks } = onCanvas(project, step)
+  const open = screens.find((s) => s.id === target)
+  const layers = useMemo(() => (open ? layersOf(open) : []), [open])
+  const choose = (id: string) => { set({ sel: { type: 'screen', id }, target: id }); fit(id) }
+  const group = (title: string, list: Screen[]) => list.length > 0 && (
+    <section>
+      <h2>{title}</h2>
+      {list.map((s) => <button key={s.id} className="nav" aria-current={s.id === target} onClick={() => choose(s.id)}>{s.name}</button>)}
+    </section>
+  )
+  return (
+    <nav className="panel left" aria-label="Screens and layers">
+      {step !== 'mood' && !screens.length && <p className="hint">Screens you make show up here.</p>}
+      {step === 'mood' && !refs.length && !sites.length && <p className="hint">Sites and pictures you add show up here.</p>}
+      {group('Designs', screens.filter((s) => s.stage === 'styled'))}
+      {group(step === 'design' ? 'Prototype' : 'Screens', screens.filter((s) => s.stage === 'wire'))}
+      {sites.length > 0 && (
+        <section>
+          <h2>Sites</h2>
+          {sites.map((s) => <button key={s.id} className="nav" aria-current={sel?.type === 'site' && sel.id === s.id} onClick={() => { set({ sel: { type: 'site', id: s.id } }); fit(s.id) }}><span className="clip">{s.title || new URL(s.url).hostname}</span></button>)}
+        </section>
+      )}
+      {refs.length > 0 && (
+        <section>
+          <h2>{step === 'mood' ? 'Pictures' : 'References'}</h2>
+          {refs.map((r) => (
+            <button key={r.id} className="nav" aria-current={sel?.type === 'ref' && sel.id === r.id} onClick={() => { set({ sel: { type: 'ref', id: r.id } }); fit(r.id) }}><span className="clip">{r.name}</span></button>
+          ))}
+        </section>
+      )}
+      {marks.length > 0 && (
+        <section>
+          <h2>{step === 'mood' ? 'What you like' : 'Highlights'}</h2>
+          {marks.map((m) => {
+            const role = m.scope === 'rule' ? 'rule' : m.item === target ? 'change' : 'take'
+            return (
+              <button key={m.id} className="nav" aria-current={sel?.type === 'mark' && sel.id === m.id} onClick={() => set({ sel: { type: 'mark', id: m.id } })}>
+                <span className="tag" data-role={role}>{m.label}</span>
+                <span className="clip">{m.note || { rule: 'Rule', change: 'Change this', take: step === 'mood' ? 'You like this' : 'Take this' }[role]}</span>
+              </button>
+            )
+          })}
+        </section>
+      )}
+      {open && layers.length > 0 && (
+        <section>
+          <h2>Layers in {open.name}</h2>
+          {layers.map((l) => (
+            <button key={l.id} className="nav layer" data-component={!!l.use} aria-current={sel?.type === 'node' && sel.screen === open.id && sel.id === l.id}
+              style={{ paddingInlineStart: `${0.5 + l.depth * 0.75}rem` }} onClick={() => pick(open, l.id)}>
+              {l.use && <Blocks aria-label="Component" />}<span className="clip">{l.name}</span>{l.use && l.use !== l.name && <small className="clip">{l.use}</small>}
+            </button>
+          ))}
+        </section>
+      )}
+    </nav>
+  )
+}
+
+/** Where the picked layer sits. Every step up is a bigger group. */
+const Path = ({ path, screen }: { path: Layer[]; screen: Screen }) => (
+  <nav className="path" aria-label="Groups around this layer">
+    <button onClick={() => set({ sel: { type: 'screen', id: screen.id } })}>{screen.name}</button>
+    {path.map((l, i) => <span key={l.id}><ChevronRight aria-hidden /><button aria-current={i === path.length - 1} onClick={() => pick(screen, l.id)}>{l.use || l.name}</button></span>)}
+  </nav>
+)
+
+export function Selected() {
+  const project = use((s) => s.project)
+  const sel = use((s) => s.sel)
+  const busy = use((s) => (sel?.type === 'site' ? s.opening.includes(sel.id) : false))
+  const step = use((s) => s.step)
+  const ref = sel?.type === 'ref' ? project.refs.find((r) => r.id === sel.id) : undefined
+  const site = sel?.type === 'site' ? project.sites.find((s) => s.id === sel.id) : undefined
+  if (ref) {
+    return (
+      <section>
+        <h2>{step === 'mood' ? 'Picture' : 'Reference'}</h2>
+        <Row label="Name"><Field label="Picture name" className="grow" value={ref.name} commit={(name) => edit((p) => ({ ...p, refs: p.refs.map((r) => (r.id === ref.id ? { ...r, name } : r)) }))} /></Row>
+        <p className="hint">{step === 'mood' ? 'Press M, then click or draw a box on what you like.' : 'Press M and draw a box around the part you want.'}</p>
+        <button className="wide" onClick={removeSelected}><Trash2 /> Remove picture</button>
+      </section>
+    )
+  }
+  if (site) {
+    return (
+      <section>
+        <h2>{site.title || 'Site'}</h2>
+        <a className="link" href={site.url} target="_blank" rel="noreferrer">{new URL(site.url).hostname} <ExternalLink /></a>
+        {site.facts && <p className="facts">{site.facts}</p>}
+        <button className="wide" disabled={busy} onClick={() => void openSite(site.id)}><RotateCw /> Take new snapshots</button>
+        <button className="wide" onClick={removeSelected}><Trash2 /> Remove site</button>
+      </section>
+    )
+  }
+  return null
+}
+
+export function Inspector() {
+  const project = use((s) => s.project)
+  const sel = use((s) => s.sel)
+  const target = use((s) => s.target)
+  const busy = use((s) => s.job?.target)
+  const step = use((s) => s.step)
+  const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : sel?.type === 'screen' ? sel.id : target))
+  const picked = sel?.type === 'node' && screen ? sel.id : ''
+  const path = useMemo(() => (screen && picked ? pathTo(layersOf(screen), picked) : []), [screen, picked])
+  const issues = useMemo(() => (screen ? issuesOf(screen, project) : []), [screen, project])
+  if (sel?.type === 'ref') return <aside className="panel right"><Selected /></aside>
+
+  const how = (
+    <section>
+      <h2>{step === 'design' ? 'How to steer the design' : 'How to prototype'}</h2>
+      <ul className="how">
+        {step === 'design' ? (
+          <>
+            <li>Pick a prototype screen and press Design it.</li>
+            <li>Point at a design to see its groups, click to pick one. <kbd>Shift</kbd> <kbd>Enter</kbd> goes one group out, <kbd>G</kbd> shows all edges.</li>
+            <li>Press <kbd>M</kbd> and click or draw to comment. <b>One time</b> changes this screen, <b>Rule</b> changes the design system.</li>
+            <li>Press <kbd>T</kbd> to try tabs, dialogs and hover right here.</li>
+          </>
+        ) : (
+          <>
+            <li>Describe one screen in the box below.</li>
+            <li>Click any part to see and change what it does.</li>
+            <li>Press <kbd>M</kbd> and click or draw to comment on one part.</li>
+            <li>Press Play to use it for real.</li>
+          </>
+        )}
+      </ul>
+    </section>
+  )
+  if (!screen) return <aside className="panel right">{how}</aside>
+
+  const names = project.screens.filter((s) => s.stage === screen.stage && s.id !== screen.id).map((s) => s.name)
+  const node = screen.nodes.find((n) => n.id === picked)
+  return (
+    <aside className="panel right">
+      {path.length > 0 && <Path path={path} screen={screen} />}
+      <fieldset disabled={busy === screen.id}>
+        {node ? <NodeEditor key={node.id} screen={screen} node={node} names={names} />
+          : picked && screen.stage === 'wire' ? <ElementEditor key={picked} screen={screen} id={picked} names={names} />
+            : (
+              <section>
+                <h2>Screen</h2>
+                <Row label="Name">
+                  <Field label="Screen name" className="grow" value={screen.name} commit={(raw) => {
+                    const name = raw.trim()
+                    if (!name || names.includes(name)) return false
+                    // Links point at names, so they follow the rename.
+                    edit((p) => ({ ...p, screens: p.screens.map((s) => (s.stage !== screen.stage ? s : {
+                      ...s, name: s.id === screen.id ? name : s.name, html: s.html && renameGoto(s.html, screen.name, name),
+                      nodes: s.nodes.map((n) => (n.goTo === screen.name ? { ...n, goTo: name } : n)),
+                    })) }))
+                  }} />
+                </Row>
+                <Row label="Width">
+                  <select aria-label="Screen width" value={screen.width} onChange={(e) => editScreen(screen.id, { width: Number(e.target.value) })}>
+                    {DEVICES.map(([w, n]) => <option key={w} value={w}>{n}, {w}</option>)}
+                  </select>
+                </Row>
+                <button className="wide" onClick={() => { set({ sel: { type: 'screen', id: screen.id } }); removeSelected() }}><Trash2 /> Delete screen</button>
+              </section>
+            )}
+      </fieldset>
+      {(screen.stage === 'styled' || issues.length > 0) && (
+        <section>
+          <h2>Check</h2>
+          {!issues.length && <p className="hint">Every value comes from your system.</p>}
+          {issues.slice(0, 20).map((i, k) => (
+            <button key={k} className="issue" onClick={() => i.node && pick(screen, i.node)}><TriangleAlert className={i.hard ? 'bad' : 'warn'} />{i.text}</button>
+          ))}
+          {issues.length > 20 && <p className="hint">And {issues.length - 20} more.</p>}
+        </section>
+      )}
+      {!sel && how}
+    </aside>
+  )
+}
+
+const Opens = ({ value, names, onChange }: { value: string; names: string[]; onChange: (name: string) => void }) => (
+  <Row label="Opens">
+    <select aria-label="Opens screen" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Nothing</option>
+      {[...new Set([...names, value].filter(Boolean))].map((n) => <option key={n}>{n}</option>)}
+    </select>
+  </Row>
+)
+
+/** One part of a prototype. */
+function ElementEditor({ screen, id, names }: { screen: Screen; id: string; names: string[] }) {
+  const el = elementIn(screen.html, id)
+  if (!el) return null
+  const save = (html: string, tag = '') => editScreen(screen.id, { html }, tag && `${id}-${tag}`)
+  return (
+    <section>
+      <h2>{el.name}</h2>
+      {el.text !== null && <Field label="Text" value={el.text} commit={(v) => save(changeElement(screen.html, id, (x) => { x.textContent = v }))} />}
+      <Opens value={el.goTo} names={names} onChange={(v) => save(setData(screen.html, id, 'goto', v))} />
+      <textarea rows={3} aria-label="What it does" placeholder="What does it do?" value={el.note} onChange={(e) => save(setData(screen.html, id, 'note', e.target.value), 'note')} />
+      <button className="wide" onClick={() => markLayer(screen.id, id)}><MessageSquarePlus /> Comment on this</button>
+      <button className="wide" onClick={removeSelected}><Trash2 /> Delete</button>
+    </section>
+  )
+}
+
+function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names: string[] }) {
+  const project = use((s) => s.project)
+  const system = useMemo(() => drawn(project.system), [project.system])
+  const setNode = (patch: Partial<Node>, tag = '') => editNode(screen.id, node.id, patch, tag && `${node.id}-${tag}`)
+  const found = node.use ? lookUp(system.components, node.use) : null
+  const fixed = found && (found.part ? found.look!.style : { ...found.component.style, ...found.look?.style })
+  return (
+    <>
+      {node.parent !== '' && (
+        <section className="component-box">
+          <h2>Component</h2>
+          {found ? (
+            <>
+              <button className="wide component-link" onClick={() => openComponent(found.component.name)}><Blocks /> {found.component.name}{found.part && `, ${found.look!.name}`}</button>
+              {!found.part && found.component.variants.length > 0 && (
+                <Row label="Variant">
+                  <select aria-label="Variant" value={found.look?.name ?? ''} onChange={(e) => setNode({ use: e.target.value ? `${found.component.name}/${e.target.value}` : found.component.name })}>
+                    <option value="">Base</option>{found.component.variants.map((v) => <option key={v.name}>{v.name}</option>)}
+                  </select>
+                </Row>
+              )}
+              <p className="hint">Its look is set on the component's page and is the same everywhere.</p>
+            </>
+          ) : <button className="wide" title="Layers that look exactly like this one join it" onClick={() => makeComponent(node)}><Blocks /> Make it a component</button>}
+        </section>
+      )}
+      <section>
+        <h2>{node.name || node.id}</h2>
+        {(node.text || ['text', 'button', 'input'].includes(node.kind)) && (
+          <textarea rows={2} aria-label="Text" placeholder="Text" value={node.text} onChange={(e) => setNode({ text: e.target.value }, 'text')} />
+        )}
+        {node.kind !== 'image' && (
+          <Row label="Icon">
+            <select aria-label="Icon" value={node.icon} onChange={(e) => setNode({ icon: e.target.value })}>
+              <option value="">None</option>{ICONS.map((i) => <option key={i}>{i}</option>)}
+            </select>
+          </Row>
+        )}
+        {node.kind === 'image' && (
+          <Row label="Picture">
+            <select aria-label="Picture" value={node.image} onChange={(e) => setNode({ image: e.target.value })}>
+              <option value="">Placeholder</option>{project.refs.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </Row>
+        )}
+        <button className="wide" onClick={() => markLayer(screen.id, node.id)}><MessageSquarePlus /> Comment on this layer</button>
+      </section>
+      <section>
+        <h2>What it does</h2>
+        <textarea rows={2} aria-label="What it does" placeholder="In your own words" value={node.note} onChange={(e) => setNode({ note: e.target.value }, 'note')} />
+        <Opens value={node.goTo} names={names} onChange={(goTo) => setNode({ goTo })} />
+        <Row label="When used"><Field label="What using it changes" className="grow" placeholder="set tab past" value={node.does} commit={(v) => { if (!actions(v)) return false; setNode({ does: v.trim() }) }} /></Row>
+        {node.parent !== '' && <Row label="Only shown if"><Field label="When it is shown" className="grow" placeholder="tab=past" value={node.when} commit={(v) => { if (v.trim() && !condition(v.trim())) return false; setNode({ when: v.trim() }) }} /></Row>}
+      </section>
+      <StyleFields kind={found && !found.part ? found.component.kind : node.kind} style={node.style} system={system} fixed={fixed ?? {}} by={node.use} onChange={(style) => setNode({ style })} />
+      {node.parent !== '' && <section><button className="wide" onClick={removeSelected}><Trash2 /> Delete layer</button></section>}
+    </>
+  )
+}
