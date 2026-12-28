@@ -23,6 +23,7 @@ const READ = `- Read it once from start to end before you write any code.
 - Build what is written here and nothing else. If something is missing, or two parts disagree, ask before you decide.
 - Work through the build steps in order. A step is finished when its check passes.
 - The design of every page is in here as HTML. Match its structure, words, spacing and states. Where a text and a design disagree, the design is right.
+- Each design is made for the width it names. When that is wider than a phone, the columns of a grid with up to four go below each other on one. A grid with more, such as the days of a week, stays.
 - Use only the variables of the design system, never a color or size of your own. Build every component once and reuse it.
 - \`data-component\` names a component, as component/variant@size or component.part. \`data-goto\` names the page an element opens, \`data-note\` says what it does.
 - \`data-does\` changes the page: "set KEY VALUE", "toggle KEY" or "filter ID". An element with \`data-when\` only shows while that is true. \`data-place\` is where a dialog, menu or message sits. \`data-icon\` names an icon from Lucide.`
