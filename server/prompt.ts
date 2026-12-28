@@ -159,6 +159,7 @@ A grey stylesheet is loaded, so you need almost no CSS. Plain h1 to h3, p, small
 - Every button, link, field and clickable element has a short, unique, readable id and data-note="what happens when someone uses it".
 - An element that opens another screen also has data-goto="exact screen name". Links use href="#".
 - When a control changes something on the same screen, make it work with a small inline script at the end: tabs, filters, toggles, adding, removing, form errors. Plain JavaScript, no libraries, no network, no storage.
+- Inside a form, don't use id, children, matches, contains, closest or remove as the id or name of anything. The form would lose its own property of that name.
 - Show the state the screen is usually in, with believable content.
 ${COPY}
 - Repeated parts such as navigation keep the same structure across screens.`

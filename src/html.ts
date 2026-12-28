@@ -1,8 +1,15 @@
 // Prototypes are HTML text. These helpers read and change that text through the browser's own parser.
 import type { Control } from './core/tree.ts'
 
-// The body tag keeps a script that comes first out of the head.
-const parse = (html: string) => new DOMParser().parseFromString(`<body>${html}`, 'text/html').body
+/** A form hands out its fields by name before anything else, so a field called "children" hides the children of its form. */
+const TAKEN = /^(id|children|parentElement|closest|matches|contains|remove|dataset|classList|textContent)$/
+
+const parse = (html: string) => {
+  // The body tag keeps a script that comes first out of the head.
+  const { body } = new DOMParser().parseFromString(`<body>${html}`, 'text/html')
+  for (const el of body.querySelectorAll('form *')) for (const key of ['name', 'id', 'for']) if (TAKEN.test(el.getAttribute(key) ?? '')) el.setAttribute(key, `${el.getAttribute(key)}-field`)
+  return body
+}
 const USABLE = 'a, button, input, select, textarea, [data-goto], [data-note], [onclick]'
 
 const freeId = (body: HTMLElement, base: string) => {
