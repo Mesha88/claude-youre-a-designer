@@ -27,7 +27,7 @@ ul, ol { list-style: none; } table { width: 100%; border-collapse: collapse; } t
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: ${sp(8)}; padding: ${sp(8)} ${sp(16)}; border: 1px solid #767676; border-radius: ${r}; background: #fff; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
 button.primary, .button.primary { background: #333; border-color: #333; color: #fff; } button.plain { border-color: transparent; }
 button:hover, .button:hover { background: #ececec; } button.primary:hover, .button.primary:hover { background: #111; }
-[aria-pressed="true"], [aria-selected="true"], [aria-current] { background: #dcdcdc; }
+[aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current] { background: #dcdcdc; }
 label { display: grid; gap: ${sp(4)}; } input, select, textarea { width: 100%; padding: ${sp(8)} ${sp(12)}; border: 1px solid #767676; border-radius: ${r}; background: #fff; color: inherit; font: inherit; }
 input[type="checkbox"], input[type="radio"] { width: auto; }
 .page { max-width: ${rem(1120)}; margin-inline: auto; padding: ${sp(32)}; display: grid; gap: ${sp(32)}; }
@@ -36,13 +36,14 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
 .grid2, .grid3, .grid4 { display: grid; gap: ${sp(16)}; grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { display: grid; gap: ${sp(32)}; grid-template-columns: ${rem(240)} minmax(0, 1fr); }
 .card { display: grid; gap: ${sp(8)}; align-content: start; padding: ${sp(16)}; border: 1px solid #c4c4c4; border-radius: ${r}; background: #f6f6f6; color: inherit; text-decoration: none; text-align: left; }
+.card:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current]) { border-color: #333; background: #dcdcdc; } .card .badge { background: #fff; }
 .badge { padding: 0 ${sp(8)}; border-radius: 99rem; background: #dcdcdc; font-size: ${t('label', 13)}; }
 .image { aspect-ratio: 16 / 10; border: 1px solid #c4c4c4; background: linear-gradient(to top right, transparent 49.8%, #c4c4c4 49.8% 50.2%, transparent 50.2%), linear-gradient(to bottom right, #ececec 49.8%, #c4c4c4 49.8% 50.2%, #ececec 50.2%); }
 [data-goto] { cursor: pointer; }
 @media (max-width: 700px) { .split, .grid3, .grid4 { grid-template-columns: minmax(0, 1fr); } .page { padding: ${sp(16)}; } }
 /* A line through the text, as thick as the letters are high, is a bar that breaks where the words do. */
 html[data-bars] { *, ::placeholder { -webkit-text-fill-color: transparent; text-decoration: line-through 0.62em var(--bar, #c9c9c9); text-decoration-skip-ink: none; }
-  h1, h2, h3, strong, b, th { --bar: #a3a3a3; } .primary { --bar: #cfcfcf; } [aria-current], [aria-selected="true"], [aria-pressed="true"], .badge { --bar: #8f8f8f; }
+  h1, h2, h3, strong, b, th { --bar: #a3a3a3; } .primary { --bar: #cfcfcf; } [aria-current], [aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], .badge { --bar: #8f8f8f; }
   ${TYPED} { -webkit-text-fill-color: currentColor; } ${TYPED}, :has(${TYPED}) { text-decoration: none; } }`
 }
 
