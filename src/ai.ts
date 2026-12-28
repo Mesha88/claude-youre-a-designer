@@ -1,5 +1,5 @@
 import type {
-  BriefRequest, BuildEvent, BuildRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
+  BriefRequest, BuildEvent, FeaturePlan, FeatureRequest, BuildRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
   Sheet, Snapshot, Taste, TasteRequest, TextEvent, ValueEvent, WhyRequest,
 } from './core/protocol.ts'
 import { addComponents, type Component } from './core/library.ts'
@@ -7,8 +7,9 @@ import { applyRule, type RuleAnswer } from './core/rule.ts'
 import { directionText } from './core/taste.ts'
 import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
-import { makeSpec } from './spec.tsx'
-import { boardOf, edit, editMark, get, newId, onCanvas, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { placePage } from './features.ts'
+import { briefOf, makeSpec } from './spec.tsx'
+import { boardOf, edit, editMark, get, homeTool, newId, move, onCanvas, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -130,6 +131,7 @@ function place(p: Project, stage: Screen['stage'], width: number, from?: Screen)
 }
 
 export async function addImages(files: Iterable<File>, at: { x: number; y: number }) {
+  if (get().step === 'plan') return say('Pictures go on the moodboard or into the design step.', true)
   const board = boardOf(get().step)
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue
@@ -297,19 +299,19 @@ const chat = (about: string, you: string, ai: string, tag: string) =>
 const REMEMBERED = 10
 
 /** Runs one request. Resolves true when it was answered. */
-async function askForScreen({ text: instruction, target: to, step, part, width }: Ask): Promise<boolean> {
+async function askForScreen({ text: instruction, target: to, feature, step, part, width }: Ask): Promise<boolean> {
   const { project: p, off } = get(), target = to ?? ''
   const screen = p.screens.find((s) => s.id === target)
   const design = step === 'design' && screen?.stage === 'wire'
   const mode: ScreenRequest['mode'] = !screen ? 'new' : design ? 'design' : 'change'
   const stage = step === 'design' ? 'styled' : 'wire'
-  const { refs, marks: all } = onCanvas(p, step)
+  const { refs, screens } = onCanvas(p, step), from = new Set([target, ...refs.map((r) => r.id), ...(design || step === 'plan' ? [] : screens.map((s) => s.id))])
   // Rules are sent on their own, so they never turn into a change to one screen.
-  // A page that gets its design only takes its own, so the comments on the others are still there for them.
-  const marks = all.filter((m) => m.scope === 'once' && (!design || m.item === target || refs.some((r) => r.id === m.item)))
+  // The plan and a page that gets its design only take their own, so the comments on the other pages are still there for them.
+  const marks = p.marks.filter((m) => m.scope === 'once' && from.has(m.item))
   const w = screen?.width ?? width
   const said = [instruction, ...marks.filter((m) => m.note.trim()).map((m) => `${m.label}: ${m.note}`)].filter(Boolean).join('\n') || `Design ${screen?.name}`
-  const about = step === 'design' ? 'design' : target
+  const about = step === 'design' ? 'design' : feature || target
 
   return run({
     kind: 'screen', target: mode === 'change' ? target : '', said, about,
@@ -321,7 +323,7 @@ async function askForScreen({ text: instruction, target: to, step, part, width }
     const marked = part && mode === 'change' && !isRoot(screen!, part) ? [part] : noted
     const area = !marked.length ? [] : stage === 'wire' ? outer(screen!.html, marked).ids : topmost(screen!.nodes, marked)
     const body: ScreenRequest = {
-      mode, stage, system: p.system, brief: p.brief, direction: directionText(p.direction), width: w, instruction,
+      mode, stage, system: p.system, brief: briefOf(p), direction: directionText(p.direction), width: w, instruction,
       earlier: about ? p.chat.filter((c) => c.about === about).slice(-REMEMBERED).map(({ who, text }) => ({ who, text })) : [],
       highlights: await highlightsFor(p, target, marks),
       refs: refs.filter((r) => !off.includes(r.id)).map((r) => ({ id: r.id, name: r.name, jpeg: strip(r.src) })),
@@ -369,7 +371,9 @@ async function askForScreen({ text: instruction, target: to, step, part, width }
     } else {
       changed = addScreen(result.name, stage, w, { nodes: result.nodes, html, components: result.components }, design ? screen : undefined, sent)
       // Whoever is still on this page goes along to what it became, and so do the messages for it.
-      set({ line: get().line.map((a) => (a.target === null ? { ...a, target: changed } : a)), ...(get().target === target && get().step === step && { target: changed, sel: null }) })
+      set({ line: get().line.map((a) => (a.target === null ? { ...a, target: changed } : a)) })
+      const now = get()
+      if (now.target === target && now.step === step && now.feature === feature) move(changed, [])
     }
     // What was selected stays selected, so the next message can go on about it.
     const { sel } = get(), kept = sel?.type === 'node' && get().project.screens.find((s) => s.id === sel.screen)
@@ -379,17 +383,33 @@ async function askForScreen({ text: instruction, target: to, step, part, width }
   })
 }
 
+/** Fills a feature with the pages people go through. */
+const askForFeature = (feature: string, wish: string) => {
+  const { project: p } = get()
+  return run({ kind: 'feature', said: wish, about: feature, label: 'Planning the feature' }, async (signal) => {
+    const wires = pagesOf(p, 'plan'), { name } = p.features.find((f) => f.id === feature)!
+    const body: FeatureRequest = { brief: briefOf(p), name, wish, pages: wires.map(toSheet) }
+    const plan = await value<FeaturePlan>('/api/feature', body, signal)
+    const pages = plan.pages.map((page) => wires.find((w) => w.name === page)!.id)
+    edit((q) => ({ ...q, features: q.features.map((f) => (f.id === feature ? { ...f, name: plan.name, pages: pages.filter((id) => q.screens.some((s) => s.id === id)) } : f)) }), feature)
+    chat(feature, wish, plan.summary, feature)
+    if (get().feature === feature) move(pages[0]!, [])
+  })
+}
+
 /** Sends a message, or puts it in line while the AI works. The line is worked through whatever is on screen meanwhile. */
 export async function sendMessage(first: Ask, more: Ask[] = []) {
   const { id, job } = get()
   if (job) return set({ line: [...get().line, first] })
   set({ line: more })
   for (let next: Ask | undefined = first; next && get().id === id;) {
-    const { text } = next, { screens } = get().project
+    const { text } = next, { screens, features } = get().project
+    const feature = features.find((f) => f.id === next!.feature)
+    // A feature without pages is planned first. What was said meanwhile is about the page it starts with.
     // A page can get its design while a message about it waits. Then the message is about that design.
-    const target = (next.step === 'design' && screens.find((s) => s.stage === 'styled' && s.from === next!.target)?.id) || next.target
-    const gone = !!target && !screens.some((s) => s.id === target)
-    if (gone || !await askForScreen({ ...next, target })) {
+    const target = (next.step === 'design' && screens.find((s) => s.stage === 'styled' && s.from === next!.target)?.id) || next.target || (feature?.pages[0] ?? next.target)
+    const gone = (!!next.feature && !feature) || (!!target && !screens.some((s) => s.id === target))
+    if (gone || !await (feature && !feature.pages.length ? askForFeature(feature.id, text) : askForScreen({ ...next, target }))) {
       if (get().id !== id) return
       // Nothing typed gets lost when it fails, is stopped, or its page is deleted.
       const back = [text, ...(gone ? [] : get().line.map((a) => a.text)), get().typed]
@@ -425,7 +445,7 @@ export const askForRule = (text: string, screen: string, area: string[], mark = 
 
 export const askForBrief = () => run({ kind: 'brief', label: 'Writing the brief' }, async (signal) => {
   const { project: p } = get()
-  const body: BriefRequest = { project: p.name, notes: p.brief, screens: p.screens.filter((s) => s.stage === 'wire').map(toSheet) }
+  const body: BriefRequest = { project: p.name, notes: p.brief, features: briefOf({ ...p, brief: '' }), screens: p.screens.filter((s) => s.stage === 'wire').map(toSheet) }
   const brief = await writing('/api/brief', body, signal)
   edit((q) => ({ ...q, brief }))
 })
@@ -472,21 +492,22 @@ export const buildAll = () => run({ kind: 'build', label: 'Writing out the desig
 
 const letters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letters(Math.floor(i / 26) - 1) + letters(i % 26))
 
-export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes'>) {
+export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes' | 'whole'>) {
   const id = newId()
   edit((p) => {
-    // Letters are also taken by comments this step doesn't show, on a drawing that has a design.
+    // Letters are also taken by comments this step doesn't show: the plan has one page at a time, and the design step no drawing that has a design.
     const mood = new Set(p.refs.filter((r) => r.board === 'mood').map((r) => r.id))
     const taken = new Set(p.marks.filter((m) => mood.has(m.item) === mood.has(mark.item)).map((m) => m.label))
     let i = 0
     while (taken.has(letters(i))) i++
     return { ...p, marks: [...p.marks, { ...mark, id, label: letters(i), note: '', scope: 'once', ask: '', answer: '' }] }
   })
-  set({ sel: { type: 'mark', id }, tool: 'select' })
+  // In the plan a comment is written on the running prototype, which goes on afterwards.
+  set({ sel: { type: 'mark', id }, tool: homeTool() })
 }
 
 export function removeSelected() {
-  const { sel, target, project, job } = get()
+  const { sel, target, project, job, feature } = get()
   // The AI's answer would bring back anything removed from the screen it is changing.
   if (!sel || worksOn(job, sel.type === 'node' ? sel.screen : sel.id)) return
   if (sel.type === 'node') {
@@ -499,12 +520,16 @@ export function removeSelected() {
       if (!node || node.parent === '') return
       edit((p) => ({ ...p, screens: p.screens.map((s) => { if (s.id !== sel.screen) return s; const gone = subtree(s.nodes, sel.id); return { ...s, nodes: s.nodes.filter((n) => !gone.has(n.id)) } }) }))
     }
+  } else if (sel.type === 'screen' && feature) {
+    // In a feature this takes the page out of it. The page itself stays.
+    edit((p) => ({ ...p, features: placePage(p.features, sel.id, feature, '', 0) }))
   } else {
     // Deleting a drawing takes its design along. Deleting a design brings the drawing back.
     const gone = new Set([sel.id, ...project.screens.filter((s) => s.from === sel.id).map((s) => s.id)])
     edit((p) => ({
       ...p,
       screens: p.screens.filter((s) => !gone.has(s.id)),
+      features: p.features.map((f) => (f.pages.includes(sel.id) ? { ...f, pages: f.pages.filter((id) => id !== sel.id) } : f)),
       chat: p.chat.filter((c) => c.about !== sel.id),
       refs: p.refs.filter((r) => r.id !== sel.id),
       sites: p.sites.filter((s) => s.id !== sel.id),

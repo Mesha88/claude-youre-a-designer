@@ -76,6 +76,14 @@ export const renameGoto = (html: string, from: string, to: string) => {
   return body.innerHTML
 }
 
+/** What a running page shows, as a drawing. Only parts the page itself has keep their id, because only those can be picked and changed. */
+export function shownAs(now: string, html: string) {
+  const [body, source] = [parse(now), parse(html)]
+  body.querySelectorAll('script').forEach((el) => el.remove())
+  for (const el of body.querySelectorAll('[id]')) if (!source.querySelector(`#${CSS.escape(el.id)}`)) el.removeAttribute('id')
+  return body.innerHTML
+}
+
 /** The outer HTML of these elements, leaving out any that sit inside another one of them. */
 export function outer(html: string, ids: string[]) {
   const body = parse(html)

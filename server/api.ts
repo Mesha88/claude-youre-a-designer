@@ -7,7 +7,7 @@ import { join, relative } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { Plugin } from 'vite'
 import type {
-  BriefRequest, BuildEvent, BuildRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
+  BriefRequest, BuildEvent, BuildRequest, FeaturePlan, FeatureRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
 } from '../src/core/protocol.ts'
 import { addComponents, componentProblems, instances } from '../src/core/library.ts'
 import { proposalProblems, withStates } from '../src/core/roles.ts'
@@ -232,6 +232,12 @@ const rule = (req: RuleRequest, send: Send<Retry>, signal: AbortSignal) => settl
   problems: (a) => ruleProblems(req.system, req.screens, a, applyRule(req.system, req.screens, a), req.images),
 }, send, signal)
 
+const feature = (req: FeatureRequest, send: Send<Retry>, signal: AbortSignal) => settle({
+  system: P.FEATURE_PROMPT, content: P.featureContent(req), schema: P.featureSchema(req), quick: true,
+  read: (text): FeaturePlan => { const f = JSON.parse(text) as FeaturePlan; return { ...f, name: f.name.trim() || req.name, pages: [...new Set(f.pages)] } },
+  problems: (f) => [...(f.pages.length ? [] : ['The feature has no pages.']), ...f.pages.filter((name) => !req.pages.some((p) => p.name === name)).map((name) => `There is no page called "${name}".`)],
+}, send, signal)
+
 const plan = (req: PlanRequest, send: Send<Retry>, signal: AbortSignal) => settle({
   system: P.PLAN_PROMPT, content: P.planContent(req), schema: P.planSchema,
   read: (text): Plan => { const p = JSON.parse(text) as Plan; return { ...p, tasks: p.tasks.map((t) => ({ ...t, done: false })) } },
@@ -285,7 +291,7 @@ const WORK: Record<string, Work> = {
   brief: (input: BriefRequest, send, signal) => write(P.BRIEF_PROMPT, P.briefContent(input), send, signal),
   why: (input: WhyRequest, send, signal) => write(P.WHY_PROMPT, P.whyContent(input), send, signal),
   build,
-  taste: value(taste), roles: value(roles), rule: value(rule), plan: value(plan),
+  taste: value(taste), roles: value(roles), rule: value(rule), feature: value(feature), plan: value(plan),
   snapshot: value((input: { url: string }, _, signal) => snapshot(input.url, signal)),
 }
 

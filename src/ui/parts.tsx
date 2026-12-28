@@ -1,12 +1,12 @@
 // Pieces every page of the design system uses.
 import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Plus, Trash2 } from 'lucide-react'
 import { COUNTS, familyOf, inOrder, shades } from '../core/palette.ts'
 import { FIXED, STATES, swatches, withShades } from '../core/roles.ts'
 import { GROUP_LABEL, type Group, type Limited, type System } from '../core/tokens.ts'
 import { componentsWith, renameEverywhere, usesOf } from '../core/tree.ts'
-import { edit, editSystem, get, recheck, use } from '../store.ts'
+import { edit, editSystem, get, go, recheck, use, type StepId } from '../store.ts'
 import { NumberField, Row, Stepper } from './controls.tsx'
 
 const RESERVED = ['hug', 'fill', 'page', 'white', 'black']
@@ -90,6 +90,9 @@ export function RemoveButton({ group, name }: { group: Group; name: string }) {
     </button>
   )
 }
+
+/** why: what is missing before the next step can open. */
+export const NextStep = ({ to, why = '' }: { to: StepId; why?: string }) => <button className="primary" disabled={!!why} title={why || undefined} onClick={() => go(to)}>Next: {to} <ArrowRight /></button>
 
 /** The place at the end of the top bar that every step puts its next button in. */
 export const NextPlace = createContext<HTMLElement | null>(null)

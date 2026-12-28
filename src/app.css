@@ -392,7 +392,7 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .hover-border:active { border-color: var(--border-pressed) !important; }
 
 /* ---------- canvas ---------- */
-.canvas { position: relative; overflow: hidden; touch-action: none; user-select: none; background: var(--canvas); }
+.canvas { container: canvas / inline-size; position: relative; overflow: hidden; touch-action: none; user-select: none; background: var(--canvas); }
 .canvas[data-tool='mark'] :is(&, .item) { cursor: crosshair; }
 .canvas[data-tool='try'] .opens { cursor: pointer; }
 .canvas[data-tool='pan'] { cursor: grab; }
@@ -412,6 +412,10 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .frame[data-outline='true'] [data-node] { outline: calc(1px / var(--z)) dashed var(--accent); }
 .wire { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .canvas .wire { pointer-events: none; }
+/* The running page lies over its drawing. It keeps going while something is picked. */
+.running { position: absolute; inset: 0; }
+.canvas:not([data-tool='try'], [data-tool='pan']) .running { visibility: hidden; }
+.canvas[data-tool='try'] .running { pointer-events: auto; }
 .picked, .hovered { position: absolute; pointer-events: none; }
 .picked { outline: calc(0.125rem / var(--z)) solid var(--accent); }
 .hovered { z-index: 11; outline: calc(0.0625rem / var(--z)) solid var(--accent); background: #0c8ce914; }
@@ -455,6 +459,8 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 
 .toolbar { position: absolute; top: var(--s3); left: 50%; translate: -50%; display: flex; align-items: center; gap: 0.125rem; padding: var(--s1); border-radius: var(--r2); background: var(--panel); box-shadow: var(--pop); }
 .toolbar button { border-radius: 0.5625rem; }
+/* What is hidden here has a key: H, G and Ctrl 0. */
+@container canvas (max-width: 28rem) { .toolbar .extra { display: none; } }
 .divider { width: 1px; height: 1.25rem; margin-inline: var(--s1); background: var(--line); }
 .zoom { min-width: 3.25rem; background: none; font-variant-numeric: tabular-nums; }
 
@@ -506,6 +512,36 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .assistant .composer textarea { padding: var(--s1); font-size: 0.8125rem; }
 .assistant .composer-foot button:not(.primary) { background: var(--panel); }
 .composer .send { padding: 0.375rem; border-radius: 0.5625rem; }
+
+/* ---------- plan ---------- */
+.nav.ghost { color: var(--ink-3); }
+.feature { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--canvas); }
+.feature > .canvas { flex: 1; min-height: 0; }
+.feature-pages { display: grid; gap: var(--s2); }
+.feature-pages ol { display: grid; gap: 0.125rem; margin-inline: calc(var(--s2) * -1); }
+.feature-pages li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); align-items: center; }
+.feature-pages li > .icon { opacity: 0; }
+.feature-pages li:is(:hover, :focus-within) > .icon { opacity: 1; }
+.feature-pages li:is(:hover, :focus-within) > .icon:disabled { opacity: 0.45; }
+.feature-pages b { min-width: 1rem; color: var(--ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.run-bar { display: flex; align-items: center; justify-content: center; padding: var(--s2) var(--s4) 0; min-width: 0; }
+.run-bar ol { display: flex; min-width: 0; overflow: auto; scrollbar-width: none; }
+.run-bar li { display: flex; align-items: center; }
+.run-bar li + li::before { content: ''; width: var(--s4); height: 1px; background: var(--line); }
+.run-bar li button { gap: 0.375rem; background: none; color: var(--ink-3); }
+.run-bar li b { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--control); font-size: var(--t1); font-weight: 600; transition: background 200ms; }
+.run-bar [data-done='true'] b { background: var(--accent-soft); color: #9fd3ff; }
+.run-bar [aria-current] { color: var(--ink); }
+.run-bar [aria-current] b { background: var(--accent-fill); color: #fff; }
+/* Only the page inside moves, so the view can measure the frame at any time. */
+.feature .frame { border-radius: 1.5rem; box-shadow: 0 1rem 3rem #0006; }
+.feature .frame:not([data-selected='true']) { outline: none; }
+.feature .wire { border-radius: inherit; animation: arrive-on 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.feature[data-way='back'] .wire { animation-name: arrive-back; }
+.feature .wire.running { animation: appear 1ms 260ms backwards; }
+@keyframes arrive-on { from { opacity: 0; transform: translateX(3rem); } }
+@keyframes arrive-back { from { opacity: 0; transform: translateX(-3rem); } }
+@keyframes appear { from { opacity: 0; } }
 
 /* ---------- layer options ---------- */
 .layer-head h2 { flex: 1; }

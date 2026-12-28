@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, Plus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
 import { openSite, removeSelected } from '../ai.ts'
 import { instances, litLook, lookUp } from '../core/library.ts'
 import { actions, condition, isOn } from '../core/play.ts'
@@ -46,9 +46,9 @@ export function LayersPanel() {
   const { refs, screens, sites } = onCanvas(project, step)
   const open = screens.find((s) => s.id === target)
   // A drawing between the designs is only there to be designed.
-  const layers = useMemo(() => (open && (step !== 'design' || open.stage === 'styled') ? layersOf(open) : []), [open, step])
+  const layers = useMemo(() => (open?.stage === 'styled' ? layersOf(open) : []), [open])
   const choose = (id: string) => { set({ sel: { type: 'screen', id }, target: id }); fit(id) }
-  // A design stands where its drawing stood, so the order is the same in both steps.
+  // A design stands where its drawing stood, so the order is the same as in the plan.
   const order = (s: Screen) => project.screens.findIndex((x) => x.id === (project.screens.some((w) => w.id === s.from) ? s.from : s.id))
   return (
     <nav className="panel left" aria-label="Screens and layers">
@@ -58,10 +58,9 @@ export function LayersPanel() {
           <h2>Pages</h2>
           {screens.toSorted((a, b) => order(a) - order(b)).map((s) => (
             <button key={s.id} className="nav" aria-current={s.id === target} onClick={() => choose(s.id)}>
-              {step === 'design' && (s.stage === 'styled' ? <Check className="good" aria-label="Designed" /> : <CircleDashed aria-label="Not designed yet" />)}<span className="clip">{s.name}</span>
+              {s.stage === 'styled' ? <Check className="good" aria-label="Designed" /> : <CircleDashed aria-label="Not designed yet" />}<span className="clip">{s.name}</span>
             </button>
           ))}
-          {step === 'prototype' && <button className="nav" aria-current={!target} onClick={() => set({ sel: null, target: '' })}><Plus /> New page</button>}
         </section>
       )}
       {sites.length > 0 && (
@@ -145,7 +144,8 @@ function renamePage(page: Screen, raw: string) {
 /** The page the assistant is on. */
 function PageRow({ screen }: { screen: Screen }) {
   const busy = use((s) => worksOn(s.job, screen.id)), drawn = use((s) => s.project.screens.some((d) => d.id === screen.from))
-  const what = screen.stage === 'styled' && drawn ? 'Delete this design. The drawing stays.' : 'Delete page'
+  const inFeature = use((s) => !!s.feature)
+  const what = inFeature ? 'Take out of this feature' : screen.stage === 'styled' && drawn ? 'Delete this design. The drawing stays.' : 'Delete page'
   return (
     <section>
       <fieldset disabled={busy} className="row">
@@ -163,8 +163,8 @@ const Devices = ({ value, onChange }: { value: number; onChange: (width: number)
   </select>
 )
 
-/** The assistant, or everything about the layer that is picked. */
-export function Inspector() {
+/** The assistant, or everything about the layer that is picked. top: stands in for the page's name. */
+export function Inspector({ top }: { top?: ReactNode }) {
   const { project, sel, target, step, job } = { project: use((s) => s.project), sel: use((s) => s.sel), target: use((s) => s.target), step: use((s) => s.step), job: use((s) => s.job) }
   const hidden = use(aside)
   const [width, setWidth] = useState(0)
@@ -183,7 +183,7 @@ export function Inspector() {
       {node && screen ? <fieldset disabled={worksOn(job, screen.id)}><NodeEditor key={node.id} screen={screen} node={node} names={names} /></fieldset>
         : sel?.type === 'ref' ? <Selected /> : (
           <>
-            {screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>}
+            {top || (screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>)}
             {screen?.stage === 'wire' && picked && <fieldset disabled={worksOn(job, screen.id)}><ElementEditor key={picked} screen={screen} id={picked} names={names} /></fieldset>}
             {issues.length > 0 && (
               <section>
@@ -209,7 +209,7 @@ const Opens = ({ value, names, onChange }: { value: string; names: string[]; onC
   </Row>
 )
 
-/** One part of a prototype. */
+/** One part of a drawing. */
 function ElementEditor({ screen, id, names }: { screen: Screen; id: string; names: string[] }) {
   const el = elementIn(screen.html, id)
   if (!el) return null

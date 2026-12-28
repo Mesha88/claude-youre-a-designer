@@ -18,13 +18,13 @@ export function BriefStep() {
 
   return (
     <div className="system">
-      <nav className="panel left" aria-label="Prototype screens">
+      <nav className="panel left" aria-label="Planned pages">
         <h2>Written from</h2>
         {wires.map((s) => {
           const controls = controlsIn(s.html)
           const silent = controls.filter((n) => !n.note).length
           return (
-            <button key={s.id} className="nav tall" onClick={() => { go('prototype'); set({ target: s.id, sel: { type: 'screen', id: s.id } }) }}>
+            <button key={s.id} className="nav tall" onClick={() => { go('plan'); set({ target: s.id, sel: { type: 'screen', id: s.id } }) }}>
               <span>{s.name}</span>
               <span className="nav-sub">{controls.length} control{controls.length === 1 ? '' : 's'}{silent > 0 && `, ${silent} without a note`}</span>
             </button>
@@ -36,7 +36,7 @@ export function BriefStep() {
         <JobBar />
         <textarea
           ref={area} aria-label="Feature brief" readOnly={writing} value={writing ? job.text : project.brief}
-          placeholder="Write the brief yourself, or let the AI draft it from your prototype."
+          placeholder="Write the brief yourself, or let the AI draft it from your plan."
           onChange={(e) => edit((p) => ({ ...p, brief: e.target.value }), 'brief')}
         />
       </main>
@@ -44,7 +44,7 @@ export function BriefStep() {
         <section>
           <h2>Brief</h2>
           <p className="hint">Describes what the feature does. The AI reads it whenever it designs a screen.</p>
-          <button className="wide" disabled={!status?.connected || !!job} onClick={askForBrief}><FileText /> {project.brief ? 'Update from prototype' : 'Write from prototype'}</button>
+          <button className="wide" disabled={!status?.connected || !!job} onClick={askForBrief}><FileText /> {project.brief ? 'Update from the plan' : 'Write from the plan'}</button>
           <NeedsAi wide />
           <button className="wide" disabled={!project.brief} onClick={() => navigator.clipboard.writeText(project.brief).then(() => set({ notice: { text: 'Brief copied.', bad: false } }), () => set({ notice: { text: 'The browser blocked copying. Click into the brief, then press Ctrl A and Ctrl C.', bad: true } }))}><Copy /> Copy brief</button>
         </section>

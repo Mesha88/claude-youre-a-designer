@@ -28,7 +28,7 @@ export function SystemStep() {
   const order = [...SECTIONS, 'preview'] as const
   const next = component ? undefined : order[order.indexOf(group ?? 'preview') + 1]
   // The next button is always in the same place, so a double-click on the one before must not lock.
-  const lock = <button className={next ? '' : 'primary'} disabled={!!blockers.length} onClick={(e) => { if (e.detail > 1) return; editSystem({ locked: true }); go('prototype') }}><Lock /> Lock and continue</button>
+  const lock = <button className={next ? '' : 'primary'} disabled={!!blockers.length} onClick={(e) => { if (e.detail > 1) return; editSystem({ locked: true }); go('plan') }}><Lock /> Lock and continue</button>
 
   return (
     <div className="system">
@@ -52,7 +52,7 @@ export function SystemStep() {
           {system.locked ? (
             <>
               <p>Locked. The AI can only use these values.</p>
-              <Next><button className="primary" onClick={() => go('prototype')}>Next: prototype <ArrowRight /></button></Next>
+              <Next><button className="primary" onClick={() => go('plan')}>Next: plan <ArrowRight /></button></Next>
               <button onClick={() => editSystem({ locked: false })}><LockOpen /> Unlock to edit</button>
             </>
           ) : (

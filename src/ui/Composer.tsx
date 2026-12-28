@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Group, Hand, ImagePlus, Link, Maximize, MousePointer2, Pointer, Square, SquareDashed, X } from 'lucide-react'
 import { addImages, addSites, linksIn } from '../ai.ts'
 import { aside, say, set, use, type Tool } from '../store.ts'
-import { centre, fit, showAll, zoomBy } from './Canvas.tsx'
+import { centre, fit, showAll, showGroups, zoomBy } from './Canvas.tsx'
 
 const TOOLS: [Tool, string, string, typeof Square][] = [['select', 'Select', 'V', MousePointer2], ['mark', 'Comment', 'M', SquareDashed], ['try', 'Try it', 'T', Pointer], ['pan', 'Move around', 'H', Hand]]
 
@@ -14,14 +14,14 @@ export function Toolbar() {
   const file = useRef<HTMLInputElement>(null)
   return (
     <div className="toolbar" data-ui>
-      {TOOLS.filter(([id]) => id !== 'try' || step === 'design').map(([id, name, key, Icon]) => (
-        <button key={id} className="icon" aria-pressed={tool === id} aria-label={name} title={`${name} (${key})`} onClick={() => set({ tool: id })}><Icon /></button>
+      {TOOLS.filter(([id]) => id !== 'try' || step !== 'mood').map(([id, name, key, Icon]) => (
+        <button key={id} className={id === 'pan' ? 'icon extra' : 'icon'} aria-pressed={tool === id} aria-label={name} title={`${name} (${key})`} onClick={() => set({ tool: id })}><Icon /></button>
       ))}
-      {step !== 'mood' && <button className="icon" aria-label="Show groups" aria-pressed={outline} title="Show the edges of every group and layer (G)" onClick={() => set({ outline: !outline })}><Group /></button>}
-      <button className="icon" aria-label="Add images" title="Add images. You can also drop or paste them." onClick={() => file.current!.click()}><ImagePlus /></button>
+      {step !== 'mood' && <button className="icon extra" aria-label="Show groups" aria-pressed={outline} title="Show the edges of every group and layer (G)" onClick={showGroups}><Group /></button>}
+      {step !== 'plan' && <button className="icon" aria-label="Add images" title="Add images. You can also drop or paste them." onClick={() => file.current!.click()}><ImagePlus /></button>}
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void addImages([...e.target.files!], centre()).then(showAll); e.target.value = '' }} />
       <span className="divider" />
-      <button aria-label="Zoom to 100%" title="Zoom to 100% (Ctrl 0)" className="zoom" onClick={() => zoomBy(1 / zoom)}>{Math.round(zoom * 100)}%</button>
+      <button aria-label="Zoom to 100%" title="Zoom to 100% (Ctrl 0)" className="zoom extra" onClick={() => zoomBy(1 / zoom)}>{Math.round(zoom * 100)}%</button>
       <button className="icon" aria-label="Fit everything" title="Fit everything (Shift 1)" onClick={() => fit()}><Maximize /></button>
     </div>
   )

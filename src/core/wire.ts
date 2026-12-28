@@ -35,9 +35,12 @@ input[type="checkbox"], input[type="radio"] { width: auto; }
 
 /** Prototypes can't load anything from the internet, whatever the AI writes. */
 const POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">`
+/** The policy says nothing about video calls, which can also send data. */
+const NO_CALLS = '<script>delete window.RTCPeerConnection; delete window.webkitRTCPeerConnection</script>'
 
+/** script: runs last, in a block of its own, so a name in it can't clash with one in the page. */
 export const wirePage = (s: System, body: string, script = '') =>
-  `<!doctype html><html><head>${POLICY}<meta name="viewport" content="width=device-width"><style>${wireCss(s)}</style></head><body>${body}${script && `<script>${script}</script>`}</body></html>`
+  `<!doctype html><html><head>${POLICY}<meta name="viewport" content="width=device-width">${script && NO_CALLS}<style>${wireCss(s)}</style></head><body>${body}${script && `<script>{${script}}</script>`}</body></html>`
 
 /** Shown when no AI is connected, so the canvas can still be tried. */
 export const SAMPLE_WIRE = `<header id="top-bar" class="bar"><strong id="brand">Harbour</strong><nav id="nav" class="row"><a id="nav-trips" href="#" aria-current="page" data-note="Shows booked trips">Trips</a><a id="nav-saved" href="#" data-note="Shows saved routes">Saved</a><button id="new-trip" class="primary" data-note="Starts a new trip">Plan a trip</button></nav></header>

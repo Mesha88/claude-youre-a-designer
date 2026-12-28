@@ -1,4 +1,4 @@
-// The chat with the AI. In the prototype every page has its own, in the design step there is one for all pages.
+// The chat with the AI. In the plan every page and feature has its own, in the design step there is one for all pages.
 import { useLayoutEffect, useRef } from 'react'
 import { ArrowUp, MessageSquarePlus, Undo2, X } from 'lucide-react'
 import { addScreen, sendMessage } from '../ai.ts'
@@ -7,7 +7,7 @@ import { drawn } from '../core/tokens.ts'
 import { SAMPLE_WIRE } from '../core/wire.ts'
 import { tidy } from '../html.ts'
 import { layersOf, pathTo } from '../layers.ts'
-import { chatNow, get, onCanvas, set, undo, use, type Project } from '../store.ts'
+import { chatNow, get, homeTool, onCanvas, set, undo, use, type Project } from '../store.ts'
 import { showAll } from './Canvas.tsx'
 import { JobBar } from './Composer.tsx'
 import { NeedsAi } from './parts.tsx'
@@ -36,10 +36,12 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
   const screen = screens.find((s) => s.id === target)
   const designing = styled && screen?.stage === 'wire'
   const rest = styled ? screens.filter((s) => s.stage === 'wire') : []
-  const marks = all.filter((m) => m.scope === 'once' && m.item === target && m.note.trim())
+  const feature = project.features.find((f) => f.id === about)
+  const planning = !!feature && !feature.pages.length
+  const marks = planning ? [] : all.filter((m) => m.scope === 'once' && m.item === target && m.note.trim())
   // A picked part is what the message is about, unless comments already say so.
-  const picked = screen && !styled && sel?.type === 'node' && sel.screen === target && !marks.length ? pathTo(layersOf(screen), sel.id).at(-1) : undefined
-  const busy = job?.kind === 'screen'
+  const picked = screen && !styled && sel?.type === 'node' && sel.screen === target && !marks.length && !planning ? pathTo(layersOf(screen), sel.id).at(-1) : undefined
+  const busy = job?.kind === 'screen' || job?.kind === 'feature'
   const ready = locked && !!status?.connected && (!job || busy) && (!styled || !!screen || !!job?.draft)
   const enough = !!text.trim() || (!busy && (designing || marks.length > 0))
   const said = project.chat.filter((c) => c.about === about)
@@ -51,14 +53,15 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
   useLayoutEffect(() => { list.current!.scrollTop = list.current!.scrollHeight }, [said.length, asking, about, hidden])
 
   const send = (message: string, more: string[] = []) => {
-    const about = (target: string | null) => ({ text: '', step, target, part: '', width })
+    const about = (target: string | null) => ({ text: '', step, target, feature: '', part: '', width })
     set({ typed: '' })
     // The page that is still being drawn has no id yet, so a message about it waits for one.
-    void sendMessage({ ...about(job?.draft && job.draft.from === target ? null : target), text: message, part: picked?.id ?? '' }, more.map(about))
+    const drawing = !feature && job?.draft && job.draft.from === target
+    void sendMessage({ ...about(drawing ? null : target), text: message, feature: feature?.id ?? '', part: picked?.id ?? '' }, more.map(about))
   }
 
   const name = screen?.name ?? ''
-  const placeholder = !locked ? 'Lock your design system first' : busy ? 'Write the next message' : styled && !screen ? 'Pick a page first' : !screen ? 'What is this page for?'
+  const placeholder = !locked ? 'Lock your design system first' : planning ? 'What should people be able to do?' : busy ? 'Write the next message' : styled && !screen ? 'Pick a page first' : !screen ? 'What is this page for?'
     : marks.length ? `Send your ${marks.length > 1 ? `${marks.length} comments` : 'comment'}, or add something` : picked ? `What should change on ${picked.name}?` : designing ? `Any wishes for ${name}?` : `What should change on ${name}?`
   return (
     <section className="assistant" hidden={hidden} aria-label="Assistant">
@@ -94,7 +97,7 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
         <textarea rows={2} value={text} disabled={!locked} aria-label="Message to the assistant" placeholder={placeholder} onChange={(e) => set({ typed: e.target.value })}
           onKeyDown={(e) => { if (e.key === 'Escape') job?.stop(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (ready && enough) void send(text.trim()) } }} />
         <div className="composer-foot">
-          {screen && !designing && <button aria-pressed={tool === 'mark'} title="Then click on a part, or draw a box (M)" onClick={() => set({ tool: tool === 'mark' ? 'select' : 'mark', sel: null })}><MessageSquarePlus /> Comment</button>}
+          {screen && !designing && !planning && <button aria-pressed={tool === 'mark'} title="Then click on a part, or draw a box (M)" onClick={() => set({ tool: tool === 'mark' ? homeTool() : 'mark', sel: null })}><MessageSquarePlus /> Comment</button>}
           <span className="grow" />
           {designing && rest.length > 1 && !busy && <button disabled={!ready} onClick={() => void send(text.trim(), rest.filter((s) => s.id !== target).map((s) => s.id))}>Design all {rest.length}</button>}
           {designing && !busy ? <button className="primary" disabled={!ready} onClick={() => void send(text.trim())}>Design it</button>

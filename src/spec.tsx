@@ -20,6 +20,15 @@ export function componentsText(list: Component[]) {
       lines('Rules', c.rules.map((r) => r.text))}${lines('When to use', c.use)}${lines('When not to use', c.avoid.map((a) => `${a.situation} Use instead: ${a.instead}`))}`).join('')}`
 }
 
+/** What gets made, in words: the brief, and every feature with its pages. */
+export const briefOf = (p: Project) => [
+  p.brief || p.idea,
+  ...p.features.filter((f) => f.pages.length || f.note).map((f) => {
+    const pages = f.pages.flatMap((id) => p.screens.find((s) => s.id === id)?.name ?? [])
+    return [`${f.name}${pages.length ? `: ${pages.join(', then ')}` : ''}.`, f.note].filter(Boolean).join(' ')
+  }),
+].filter(Boolean).join('\n')
+
 export function makeSpec(p: Project): SpecFile[] {
   const system = drawn(p.system)
   const styled = p.screens.filter((s) => s.stage === 'styled')

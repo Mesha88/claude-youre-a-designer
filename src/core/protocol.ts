@@ -76,7 +76,12 @@ export type TextEvent = { t: 'text'; text: string } | { t: 'done' } | Failure
 /** One finished answer. */
 export type ValueEvent<T> = { t: 'done'; value: T } | Retry | Failure
 
-export interface BriefRequest { project: string; notes: string; screens: Sheet[] }
+export interface FeatureRequest { brief: string; name: string; wish: string; pages: Sheet[] }
+/** pages: names, in the order people go through them. */
+export interface FeaturePlan { name: string; pages: string[]; summary: string }
+
+/** features: what gets made, and the way through the pages for each feature. */
+export interface BriefRequest { project: string; notes: string; features: string; screens: Sheet[] }
 
 export interface WhyRequest { question: string; note: string; from: string; whole: string; part: string }
 

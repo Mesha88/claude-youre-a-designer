@@ -1,17 +1,17 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { Check, Globe, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
 import { addImages, addMark, addSites, askForRule, askWhy, deviceHeight, linksIn, openSite, removeSelected, sendMessage } from '../ai.ts'
 import { addComponents } from '../core/library.ts'
 import { act } from '../core/play.ts'
 import { drawn } from '../core/tokens.ts'
 import { topmost } from '../core/tree.ts'
-import { outer } from '../html.ts'
+import { outer, shownAs } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, step as walk } from '../layers.ts'
 import { writeRule } from '../library.ts'
-import { edit, editMark, get, onCanvas, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
+import { edit, editMark, get, homeTool, onCanvas, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
 import { NeedsAi, useReady } from './parts.tsx'
 import { Tree } from './Tree.tsx'
-import { WireFrame } from './Wire.tsx'
+import { WireFrame, WireRun } from './Wire.tsx'
 
 const clampZoom = (z: number) => Math.min(4, Math.max(0.05, z))
 const editing = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input, textarea, select, dialog')
@@ -41,6 +41,12 @@ export function fit(id?: string) {
   set({ view: { z, x: (box.width - w * z) / 2 - x0 * z, y: pad.top + (box.height - pad.top - pad.bottom - h * z) / 2 - y0 * z } })
 }
 
+/** The edges of every group. Only the drawing has them, so in the plan it comes back in front of the running page. */
+export function showGroups() {
+  const { outline, step, tool } = get()
+  set({ outline: !outline, tool: step !== 'plan' ? tool : outline ? homeTool() : 'select' })
+}
+
 /** Fits everything once React has drawn what was just added. */
 export const showAll = () => setTimeout(() => fit())
 
@@ -59,7 +65,8 @@ const local = (r: Rect, item: Element): Rect => {
 /** Every layer of a drawn screen with its place. Prototypes are pages of their own, so theirs come from inside the frame. */
 function boxes(item: HTMLElement): { id: string; r: Rect }[] {
   const page = pageIn(item)
-  if (page) return [...page.querySelectorAll('body [id]')].map((el) => ({ id: el.id, r: plain(el.getBoundingClientRect()) }))
+  // A form called querySelectorAll would hide the page's own.
+  if (page) return [...Document.prototype.querySelectorAll.call(page, 'body [id]')].map((el) => ({ id: el.id, r: plain(el.getBoundingClientRect()) }))
   return [...item.querySelectorAll<HTMLElement>('[data-node]')].map((el) => ({ id: el.dataset.node!, r: local(plain(el.getBoundingClientRect()), item) }))
 }
 
@@ -89,7 +96,7 @@ function covered(item: HTMLElement, box: Rect, screen: Screen): string[] {
 export function markLayer(screenId: string, nodeId: string) {
   const item = document.querySelector<HTMLElement>(`[data-item="${screenId}"]`)
   const box = item && boxes(item).find((b) => b.id === nodeId)
-  if (box) addMark({ item: screenId, nodes: [nodeId], rect: box.r })
+  if (box) addMark({ item: screenId, nodes: [nodeId], whole: true, rect: box.r })
 }
 
 interface Hover { item: string; id: string; name: string; rect: Rect }
@@ -101,14 +108,15 @@ export function Canvas({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<{ item: string; rect: Rect } | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
   const { refs, screens, sites, marks } = onCanvas(project, step)
+  const plan = step === 'plan', run = use((s) => s.run.n)
   const drafting = job?.draft?.from
 
-  // Each step shows different screens, so start with all of them in view.
+  // Each step, and each page of the plan, starts with everything in view.
   useEffect(() => {
     fit()
     // A drawn page only has its full height once its frame has loaded.
     el.current!.querySelectorAll('iframe.wire').forEach((f) => f.addEventListener('load', () => setTimeout(fit, 50), { once: true }))
-  }, [step])
+  }, [step, plan && `${screens[0]?.id} ${screens[0]?.width} ${run}`])
   // Bring a new page into view while it is being drawn. If nothing comes of it, show what is there.
   const drawing = job?.draft ? job.started : 0
   useEffect(() => {
@@ -149,17 +157,18 @@ export function Canvas({ children }: { children: ReactNode }) {
       if (key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setSpace(true) }
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) walk(e.shiftKey ? 'out' : 'in')
       if (key === 'v') set({ tool: 'select' })
-      if (key === 't' && get().step === 'design') set({ tool: 'try' })
-      if (key === 'g' && get().step !== 'mood') set({ outline: !get().outline })
+      if (key === 't' && get().step !== 'mood') set({ tool: 'try' })
+      if (key === 'g' && get().step !== 'mood') showGroups()
       if (key === 'm') set({ tool: 'mark' })
       if (key === 'h') set({ tool: 'pan' })
       if (e.shiftKey && e.code === 'Digit1') fit()
       if (key === 'delete' || key === 'backspace') removeSelected()
       if (key === 'escape') {
         const { sel, tool: t } = get()
-        if (t !== 'select') set({ tool: 'select' })
+        if (t !== 'select' && t !== homeTool()) set({ tool: homeTool() })
         else if (sel?.type === 'node') set({ sel: { type: 'screen', id: sel.screen } })
         else if (sel) set({ sel: null })
+        else if (t !== homeTool()) set({ tool: homeTool() })
         else get().job?.stop()
       }
     }
@@ -252,6 +261,16 @@ export function Canvas({ children }: { children: ReactNode }) {
     const site = project.sites.find((s) => s.id === id)
     const start = screen ?? site ?? project.refs.find((r) => r.id === id)
     if (!start) return
+    const click = () => {
+      if (!screen) return set({ sel: { type: site ? 'site' : 'ref', id } })
+      // A drawing between the designs is only there to be designed. Its parts are changed in the plan.
+      const node = at.closest('.frame') && (plan || screen.stage === 'styled') ? layerAt(item, e.clientX, e.clientY) : ''
+      // The empty background is the screen itself, and so is its name above it.
+      if (node && pathTo(layersOf(screen), node).length > (screen.stage === 'styled' ? 1 : 0)) pick(screen, node)
+      else set({ sel: { type: 'screen', id }, target: id })
+    }
+    // The plan shows one page at a time, so dragging it moves the view.
+    if (plan) return pan(e, click)
     track(e, (dx, dy) => {
       const { z } = get().view
       const to = { x: Math.round(start.x + dx / z), y: Math.round(start.y + dy / z) }
@@ -261,21 +280,13 @@ export function Canvas({ children }: { children: ReactNode }) {
         refs: p.refs.map((r) => (r.id === id ? { ...r, ...to } : r)),
         sites: p.sites.map((s) => (s.id === id ? { ...s, ...to } : s)),
       }), `move-${id}`)
-    }, (moved) => {
-      if (moved) return
-      if (!screen) return set({ sel: { type: site ? 'site' : 'ref', id } })
-      // A drawing between the designs is only there to be designed. Its parts are changed in the prototype.
-      const node = at.closest('.frame') && (step !== 'design' || screen.stage === 'styled') ? layerAt(item, e.clientX, e.clientY) : ''
-      // The empty background is the screen itself, and so is its name above it.
-      if (node && pathTo(layersOf(screen), node).length > (screen.stage === 'styled' ? 1 : 0)) pick(screen, node)
-      else set({ sel: { type: 'screen', id }, target: id })
-    })
+    }, (moved) => { if (!moved) click() })
   }
 
   /** Shows what a click would pick. */
   const onPointerMove = (e: PointerEvent) => {
     const item = e.buttons || space || !['select', 'mark'].includes(tool) ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-item]')
-    const screen = item && !(e.target as HTMLElement).closest('[data-ui]') && screens.find((s) => s.id === item.dataset.item && (step !== 'design' || s.stage === 'styled'))
+    const screen = item && !(e.target as HTMLElement).closest('[data-ui]') && screens.find((s) => s.id === item.dataset.item && (plan || s.stage === 'styled'))
     const id = screen ? layerAt(item, e.clientX, e.clientY) : ''
     if (!screen || !id) return hover && setHover(null)
     if (hover?.id === id && hover.item === screen.id) return
@@ -300,7 +311,7 @@ export function Canvas({ children }: { children: ReactNode }) {
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--z': view.z } as CSSProperties}>
         {sites.map((s) => <SiteItem key={s.id} site={s} />)}
         {refs.map((r) => <RefItem key={r.id} item={r} marks={overlays(r.id)} draft={draft?.item === r.id ? draft.rect : null} />)}
-        {screens.map((s) => s.id !== drafting && <ScreenItem key={s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} />)}
+        {screens.map((s) => s.id !== drafting && <ScreenItem key={plan ? `${s.id} ${run}` : s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} />)}
         {job?.draft && (
           <div className="item" style={{ translate: `${job.draft.x}px ${job.draft.y}px`, width: job.draft.width }}>
             <div className="item-label"><span>{job.draft.name}</span></div>
@@ -326,7 +337,7 @@ export const centre = () => {
 function bring(text: string, at: { x: number; y: number }) {
   const links = linksIn(text)
   if (!links.length) return
-  if (get().step !== 'mood') return say('Links go on the moodboard. Here you can add pictures.', true)
+  if (get().step !== 'mood') return say(`Links go on the moodboard.${get().step === 'design' ? ' Here you can add pictures.' : ''}`, true)
   void addSites(links, at)
   showAll()
 }
@@ -353,6 +364,15 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
   const node = sel?.type === 'node' && sel.screen === screen.id ? sel.id : ''
   const play = playOf(screen, plays)
   const trying = tool === 'try' && !wire
+  // In the plan the page runs on top of its drawing. The drawing follows, so a comment sits on what was open at that moment.
+  const running = use((s) => s.step === 'plan') && wire && !busy
+  // Writing down what a part does changes nothing on the page, so it goes on running.
+  const runs = useMemo(() => screen.html.replace(/ data-note="[^"]*"/g, ''), [screen.html])
+  const [now, setNow] = useState({ of: '', html: '' })
+  const shows = useCallback((html: string) => setNow({ of: runs, html: shownAs(html, runs) }), [runs])
+  const [spots, setSpots] = useState<{ id: string; r: Rect }[]>([])
+  const measure = useCallback(() => setSpots(boxes(frame.current!)), [])
+  const placed = marks.map((m) => { const spot = m.whole && spots.find((b) => b.id === m.nodes[0])?.r; return spot && spot.w ? { ...m, rect: spot } : m })
   return (
     <div className="item" style={{ translate: `${screen.x}px ${screen.y}px`, width: screen.width }}>
       <div className="item-label" data-label data-active={target === screen.id}>
@@ -366,7 +386,7 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
       </div>
       <div ref={frame} className={live ? 'frame live' : busy ? 'frame working' : 'frame'} data-item={screen.id} data-selected={isSel(sel, 'screen', screen.id)} data-target={target === screen.id} data-outline={outline}
         style={{ minHeight: deviceHeight(screen.width), '--device': `${deviceHeight(screen.width)}px` } as CSSProperties}>
-        {wire ? <WireFrame html={live?.html ?? screen.html} system={project.system} width={screen.width} selected={node} outline={outline} zoom={zoom} />
+        {wire ? <WireFrame html={live?.html ?? (running && now.of === runs ? now.html : screen.html)} system={project.system} width={screen.width} selected={node} outline={outline} zoom={zoom} drawn={measure} />
           : (
             <Tree nodes={live?.nodes ?? screen.nodes} system={system} refs={project.refs} play={play} onUse={trying ? (n, does, text) => {
               if (does) set({ play: { ...get().play, [screen.id]: act(does, playOf(screen, get().play), text) } })
@@ -374,9 +394,10 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
               if (next) { set({ target: next.id, sel: null }); fit(next.id) }
             } : undefined} />
           )}
+        {running && <WireRun html={runs} system={project.system} shows={shows} />}
         {hover && hover.id !== node && <div className="hovered" style={at(hover.rect)}><span>{hover.name}</span></div>}
         {touched && <div className="touched" style={at(touched)}><span>AI</span></div>}
-        {!live && <Marks marks={marks} draft={draft} role={target === screen.id ? 'change' : 'take'} />}
+        {!live && <Marks marks={placed} draft={draft} role={target === screen.id ? 'change' : 'take'} />}
       </div>
       {node && !wire && <style>{`[data-item="${screen.id}"] [data-node="${CSS.escape(node)}"]{outline:calc(0.125rem/var(--z)) solid var(--accent) !important;outline-offset:calc(-0.0625rem/var(--z))}`}</style>}
     </div>
@@ -442,6 +463,8 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
   const screen = screens.find((s) => s.id === mark.item)
   const design = screen?.stage === 'styled'
   const rule = design && mark.scope === 'rule'
+  // A page can be open while a feature it isn't part of still is.
+  const feature = use((s) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(mark.item))?.id ?? '')
   const done = () => set({ sel: null })
   // Brings the note into view when it opens past the edge or behind a message.
   useLayoutEffect(() => {
@@ -480,7 +503,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
       <div className="mark-actions">
         <button className="icon" aria-label="Remove comment" title="Remove comment" onClick={removeSelected}><Trash2 /></button>
         <span className="grow" />
-        {!rule && role === 'change' && target === mark.item && <button disabled={!ready || !mark.note.trim()} onClick={() => void sendMessage({ text: '', step, target, part: '', width: screen!.width })}>Change it now</button>}
+        {!rule && role === 'change' && target === mark.item && <button disabled={!ready || !mark.note.trim()} onClick={() => void sendMessage({ text: '', step, target, feature, part: '', width: screen!.width })}>Change it now</button>}
         {rule ? <button className="primary" disabled={!mark.note.trim() || !!job} onClick={() => void send()}>{connected ? 'Add rule' : 'Write it down'}</button> : <button onClick={done}>Done</button>}
       </div>
     </div>

@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { BriefRequest, BuildRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
+import type { BriefRequest, BuildRequest, FeatureRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
 import type { Component, Look } from '../src/core/library.ts'
 import { contrast } from '../src/core/color.ts'
 import { shades } from '../src/core/palette.ts'
@@ -214,6 +214,20 @@ If they only ask something, change nothing: answer in summary, in one to three p
   return out
 }
 
+// ---------- features: the way through the pages ----------
+
+export const FEATURE_PROMPT = `You plan one feature of a product: something people can do, as the pages they go through in order. You get the pages that are drawn already, as HTML in which data-goto names the page an element opens. ${DATA_ONLY}
+
+- pages: the names of the pages people go through, from where they start to where they are done. Use only pages from the list, spelled exactly like there, and each one once.
+- name: two to four plain words for what people do, such as "Book a crossing". Keep the current name unless it is "New feature".
+- summary: one to three plain sentences that say how people go through it. When a step has no page yet, say which page is missing instead of using one that doesn't fit.`
+
+export const featureSchema = (req: FeatureRequest) => object({ name: string, pages: array(pick(req.pages.map((p) => p.name))), summary: string })
+
+export const featureContent = (req: FeatureRequest) => `${req.brief ? `<brief>\n${req.brief}\n</brief>\n\n` : ''}${req.pages.map((p) => sheet('page', p)).join('\n\n')}
+
+The feature is called "${req.name}". What people should be able to do: ${req.wish}`
+
 // ---------- brief ----------
 
 export const BRIEF_PROMPT = `You write feature briefs for product teams. You get the low fidelity prototype of a feature as HTML, where data-goto names the screen an element opens and data-note says what a control does. ${DATA_ONLY}
@@ -234,7 +248,7 @@ Describe what the prototype shows. When something is missing, put it under Open 
 
 export const briefContent = (req: BriefRequest) =>
   `Project: ${req.project}
-${req.notes ? `\n<current_brief>\n${req.notes}\n</current_brief>\nKeep decisions the person already wrote in the current brief unless the prototype contradicts them.\n` : ''}
+${req.notes ? `\n<current_brief>\n${req.notes}\n</current_brief>\nKeep decisions the person already wrote in the current brief unless the prototype contradicts them.\n` : ''}${req.features ? `\n<planned>\n${req.features}\n</planned>\n` : ''}
 ${req.screens.map((s) => sheet('screen', s)).join('\n')}`
 
 // ---------- moodboard ----------

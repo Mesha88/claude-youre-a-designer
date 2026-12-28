@@ -25,13 +25,17 @@ export interface Mark {
   item: string; rect: Rect
   /** Layers of a design, or element ids of a prototype. */
   nodes: string[]
+  /** It sits on that one part as a whole, not on a box someone drew, so it follows when the part moves. */
+  whole?: boolean
   note: string
   /** once: change this screen. rule: change the component, on every screen and from now on. */
   scope: 'once' | 'rule'
   /** The last question about it and what the AI said. */
   ask: string; answer: string
 }
-/** One message to or from the assistant. about: the id of a page, or "design" for the design step. */
+/** One thing people can do, as the pages they go through in order. */
+export interface Feature { id: string; name: string; /** Ids of drawn pages. */ pages: string[]; /** What it has to do, in the person's own words. */ note: string }
+/** One message to or from the assistant. about: the id of a page or a feature, or "design" for the design step. */
 export interface Said { about: string; who: 'you' | 'ai'; text: string }
 export interface Project {
   name: string
@@ -42,22 +46,22 @@ export interface Project {
   taste: (Taste & { of: string; said: string[] }) | null
   /** The one the person approved. */
   direction: Direction | null
-  system: System; screens: Screen[]; chat: Said[]; brief: string
+  system: System; screens: Screen[]; features: Feature[]; chat: Said[]; brief: string
   stack: string; plan: Plan | null
   /** Name of the folder the code goes into, set when building starts. */
   folder: string
 }
 
-export type StepId = 'mood' | 'system' | 'prototype' | 'brief' | 'design' | 'build'
+export type StepId = 'mood' | 'system' | 'plan' | 'brief' | 'design' | 'build'
 /** try: clicks go into the design, so tabs, dialogs and hover work right on the canvas. */
 export type Tool = 'select' | 'mark' | 'try' | 'pan'
 export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string } | { type: 'node'; screen: string; id: string } | null
 
 /** A message to the assistant, with everything it was about when it was sent. target: null is the page that is being drawn, '' a new one. */
-export interface Ask { text: string; step: StepId; target: string | null; /** The one part it is about. */ part: string; /** How wide a new page gets. */ width: number }
+export interface Ask { text: string; step: StepId; target: string | null; /** Its chat, if that isn't the page's own. */ feature: string; /** The one part it is about. */ part: string; /** How wide a new page gets. */ width: number }
 
 export interface Job {
-  kind: 'screen' | 'rule' | 'brief' | 'why' | 'taste' | 'roles' | 'plan' | 'build'
+  kind: 'screen' | 'feature' | 'rule' | 'brief' | 'why' | 'taste' | 'roles' | 'plan' | 'build'
   /** What is being changed, if anything: a screen, or the highlight a question is about. */
   target: string
   label: string
@@ -90,8 +94,12 @@ export interface State {
   /** What was clicked open on each screen while trying it. */
   play: Record<string, Play>
   sel: Selection
-  /** The page the assistant will change. '' means a new page. */
+  /** The page the assistant will change, and the one that is open in the plan. '' means a new page. */
   target: string
+  /** The feature that is open in the plan. '' while a single page is open. */
+  feature: string
+  /** The prototype in the plan as it is being clicked through. trail: the pages before this one. n: counts every move, so a page always opens fresh. */
+  run: { trail: string[]; way: 'on' | 'back'; n: number }
   /** References left out of the next request. */
   off: string[]
   view: { x: number; y: number; z: number }
@@ -110,10 +118,10 @@ export interface State {
 
 const EMPTY: Project = {
   name: 'Untitled project', idea: '', sites: [], refs: [], marks: [], taste: null, direction: null,
-  system: DEFAULT_SYSTEM, screens: [], chat: [], brief: '', stack: '', plan: null, folder: '',
+  system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', stack: '', plan: null, folder: '',
 }
 const FRESH = {
-  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', off: [], view: { x: 80, y: 96, z: 0.5 },
+  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', feature: '', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
   job: null, line: [], typed: '', opening: [], proposal: null, notice: null, save: 'loading', error: '',
 } satisfies Partial<State>
 
@@ -148,15 +156,17 @@ export function edit(change: (p: Project) => Project, tag = '') {
   scheduleSave()
 }
 
-/** The open page, or its drawing if the page isn't in this version of the project. */
-const openIn = (p: Project) =>
-  [state.target, state.project.screens.find((s) => s.id === state.target)?.from].find((id) => p.screens.some((s) => s.id === id)) ?? ''
+/** What stays open in another version of the project: the feature, and the page or its drawing, as far as they are in it. */
+const openIn = (p: Project) => ({
+  target: [state.target, state.project.screens.find((s) => s.id === state.target)?.from].find((id) => p.screens.some((s) => s.id === id)) ?? '',
+  feature: p.features.some((f) => f.id === state.feature) ? state.feature : '',
+})
 
 export function undo() {
   const project = state.past.at(-1)
   if (!project) return
   lastTag = ''
-  set({ project, target: openIn(project), past: state.past.slice(0, -1), future: [state.project, ...state.future], notice: null })
+  set({ project, ...openIn(project), past: state.past.slice(0, -1), future: [state.project, ...state.future], notice: null })
   scheduleSave()
 }
 
@@ -164,7 +174,7 @@ export function redo() {
   const [project, ...future] = state.future
   if (!project) return
   lastTag = ''
-  set({ project, target: openIn(project), past: [...state.past, state.project], future })
+  set({ project, ...openIn(project), past: [...state.past, state.project], future })
   scheduleSave()
 }
 
@@ -185,6 +195,12 @@ export const playOf = (s: Screen, all: State['play']) => all[s.id] ?? start(s.no
 
 export const boardOf = (step: StepId): Board => (step === 'mood' ? 'mood' : 'design')
 
+/** The tool to go back to. In the plan the prototype runs until something else is picked. */
+export const homeTool = (): Tool => (state.step === 'plan' ? 'try' : 'select')
+
+/** Moves the prototype to a page. */
+export const move = (target: string, trail: string[], way: 'on' | 'back' = 'on') => set({ target, sel: null, notice: null, run: { trail, way, n: state.run.n + 1 } })
+
 /** The pages of a step. In the design step every page is there once: as its design, or as its drawing until there is one. */
 export const pagesOf = (p: Project, step: StepId) =>
   p.screens.filter((s) => (step === 'design' ? s.stage === 'styled' || !p.screens.some((d) => d.from === s.id) : s.stage === 'wire'))
@@ -192,16 +208,17 @@ export const pagesOf = (p: Project, step: StepId) =>
 /** Whether the AI is changing a page right now, or designing it. Until it is done, nobody else should. */
 export const worksOn = (job: Job | null, id: string) => job?.target === id || job?.draft?.from === id
 
-/** What the canvas shows in a step. */
+/** What the canvas shows in a step. In the plan that is only the page that is open. */
 export function onCanvas(p: Project, step: StepId) {
   const board = boardOf(step)
-  const refs = p.refs.filter((r) => r.board === board)
-  const screens = board === 'mood' ? [] : pagesOf(p, step)
+  const refs = step === 'plan' ? [] : p.refs.filter((r) => r.board === board)
+  const pages = board === 'mood' ? [] : pagesOf(p, step)
+  const screens = step === 'plan' ? pages.filter((s) => s.id === state.target).map((s) => ({ ...s, x: 0, y: 0 })) : pages
   const ids = new Set([...refs, ...screens].map((i) => i.id))
   return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
 }
 
-export const chatNow = (s: State) => (s.step === 'design' ? 'design' : s.target)
+export const chatNow = (s: State) => (s.step === 'design' ? 'design' : s.feature || s.target)
 
 /** Whether something picked on the canvas has the right panel to itself: a picture, or a layer of a design with all its settings. */
 export const aside = (s: State) => s.sel?.type === 'ref' || (s.step === 'design' && s.sel?.type === 'node')
@@ -211,9 +228,12 @@ export function go(step: StepId) {
   const { screens } = state.project
   const at = screens.find((s) => s.id === state.target)
   const designOf = (id?: string) => screens.find((s) => s.stage === 'styled' && s.from === id)
-  const page = step !== 'design' ? (at?.stage === 'styled' ? screens.find((s) => s.id === at.from) : at)
-    : designOf(at?.id) ?? at ?? screens.find((s) => s.stage === 'wire' && !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
-  set({ step, sel: null, tool: 'select', notice: null, target: page?.id ?? '' })
+  const wires = screens.filter((s) => s.stage === 'wire')
+  const page = step !== 'design' ? (at?.stage === 'styled' ? wires.find((s) => s.id === at.from) : at) ?? (step === 'plan' ? wires[0] : undefined)
+    : designOf(at?.id) ?? at ?? wires.find((s) => !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
+  set({ step, feature: '' })
+  move(page?.id ?? '', [])
+  set({ tool: homeTool() })
   scheduleSave()
 }
 
@@ -282,7 +302,8 @@ export async function route() {
         taste: project.taste ? { ...project.taste, directions: project.taste.directions.map(withScale) } : null,
       }, save: 'saved',
     })
-    go(step)
+    // The plan was called prototype before.
+    go((step as string) === 'prototype' ? 'plan' : step)
   } catch (e) {
     if (state.id === id) set({ error: e instanceof Error ? e.message : String(e) })
   }

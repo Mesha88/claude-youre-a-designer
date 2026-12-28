@@ -3,13 +3,16 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { deviceHeight } from '../ai.ts'
 import type { System } from '../core/tokens.ts'
 import { wirePage } from '../core/wire.ts'
-import type { Rect } from '../store.ts'
+import { get, move, say, set, type Rect } from '../store.ts'
 
-/** Drawn over everything on the canvas: the edges of each group. --z keeps them one pixel wide at any zoom. */
-const EDGES = '<style>html[data-outline] body [id] { outline: calc(1px / var(--z)) dashed #0c8ce9; } html { filter: none !important; } body { filter: grayscale(1); } html[data-outline] body { filter: none; }</style>'
+/** Drawn over everything on the canvas: the edges of each group. --z keeps them one pixel wide at any zoom.
+    A filter makes body the frame for what is fixed, so it has to be as high as the window. */
+const EDGES = '<style>html[data-outline] body [id] { outline: calc(1px / var(--z)) dashed #0c8ce9; } html { filter: none !important; } body { min-height: 100vh; filter: grayscale(1); } html[data-outline] body { filter: none; } dialog[data-modal] { position: fixed; inset-block: 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.1); }</style>'
 
-export const WireFrame = memo(function WireFrame({ html, system, width, selected = '', outline = false, zoom }: {
+export const WireFrame = memo(function WireFrame({ html, system, width, selected = '', outline = false, zoom, drawn }: {
   html: string; system: System; width: number; selected?: string; outline?: boolean; zoom: number
+  /** Called whenever its parts may have moved. */
+  drawn?: () => void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(0)
@@ -22,9 +25,13 @@ export const WireFrame = memo(function WireFrame({ html, system, width, selected
     const [el, body] = [frame.current!, frame.current!.contentDocument?.body]
     if (!body || !ready) return
     body.innerHTML = html
+    // A form or picture called "body" would hide the page's own from here. For an object the id does that too.
+    body.querySelectorAll('[name]:is(form, img, iframe, embed, object), object[id]').forEach((el) => { el.removeAttribute('name'); if (el.localName === 'object') el.removeAttribute('id') })
     const least = deviceHeight(width)
     el.style.height = `${least}px`
     el.style.height = `${Math.max(least, body.ownerDocument.documentElement.scrollHeight)}px`
+    body.querySelectorAll<HTMLElement>('[data-scroll]').forEach((el) => { const [x, y] = el.dataset.scroll!.split(' '); el.scrollTo(Number(x), Number(y)) })
+    drawn?.()
   }, [html, width, ready])
   useLayoutEffect(() => {
     const doc = frame.current!.contentDocument
@@ -47,22 +54,94 @@ export const WireFrame = memo(function WireFrame({ html, system, width, selected
 })
 
 const BRIDGE = `
-addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); const el = e.target.closest('[data-goto]'); if (el) parent.postMessage({ goto: el.dataset.goto }, '*') })
+const { parent } = window; // a script in the page can have a name like that too
+// Whether a person clicked. A script in the page can click too, on a timer for example.
+let byKey = false
+const byHand = (e) => e.isTrusted || byKey
+addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault(); const el = e.target.closest('[data-goto]'); if (el) parent.postMessage({ goto: el.dataset.goto, byHand: byHand(e) }, '*') })
 addEventListener('submit', (e) => e.preventDefault())
-addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ close: true }, '*'); if (e.key === 'Enter' && !e.target.closest('a, button, input, textarea, select')) e.target.closest('[data-goto]')?.click() })
-for (const el of document.querySelectorAll('[data-goto]:not(a, button)')) { el.tabIndex = 0; el.setAttribute('role', 'link') }`
+// Where the page stops a press, for dragging, it wouldn't get the focus.
+addEventListener('pointerdown', (e) => { if (e.isTrusted) window.focus() }, true)
+addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ close: true }, '*'); if (e.key === 'Enter' && !e.target.closest('a, button, input, textarea, select')) { byKey = e.isTrusted; e.target.closest('[data-goto]')?.click(); byKey = false } })
+for (const el of document.body.querySelectorAll('[data-goto]:not(a, button)')) { el.tabIndex = 0; el.setAttribute('role', 'link') }`
 
-/** The prototype running for real, shut off from this app and from the internet. */
-export function WirePlayer({ html, system, open, close }: { html: string; system: System; open: (screen: string) => void; close: () => void }) {
+/** Keys of the app that also work after a click in the running page. Not undo: a script could press that by itself for as long as a click counts. */
+const KEYS = /^[vmhtg0+=-]$/i
+
+/** On the canvas the page tells what it shows. The wheel moves the view there, unless something in the page can scroll. */
+const ON_CANVAS = `
+let later
+const tell = () => {
+  later = 0
+  const copy = document.body.cloneNode(true), its = copy.querySelectorAll('*')
+  // What was typed, ticked, scrolled or opened on top isn't in the HTML by itself.
+  document.body.querySelectorAll('*').forEach((el, i) => {
+    if (el instanceof HTMLInputElement) { its[i].toggleAttribute('checked', el.checked); if (el.type !== 'file') its[i].setAttribute('value', el.value) }
+    if (el instanceof HTMLTextAreaElement) its[i].textContent = el.value
+    if (el instanceof HTMLOptionElement) its[i].toggleAttribute('selected', el.selected)
+    if (el instanceof HTMLDialogElement) its[i].toggleAttribute('data-modal', el.matches(':modal'))
+    if (el.scrollTop || el.scrollLeft) its[i].dataset.scroll = el.scrollLeft + ' ' + el.scrollTop
+  })
+  parent.postMessage({ shows: copy.innerHTML }, '*')
+}
+const soon = () => { later ||= setTimeout(tell, 50) }; tell()
+new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+for (const what of ['input', 'change', 'scroll']) addEventListener(what, soon, true)
+addEventListener('click', (e) => byHand(e) && parent.postMessage({ used: true }, '*'))
+addEventListener('wheel', (e) => {
+  const { deltaX, deltaY, ctrlKey, metaKey, shiftKey, clientX, clientY } = e, root = document.documentElement
+  for (let el = e.target; el && !ctrlKey && !metaKey; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && (el === root || /auto|scroll/.test(getComputedStyle(el).overflowY))) return
+  e.preventDefault(); parent.postMessage({ wheel: { deltaX, deltaY, ctrlKey, metaKey, shiftKey, clientX, clientY } }, '*')
+}, { passive: false })
+addEventListener('keydown', (e) => {
+  const { key, code, ctrlKey, metaKey, shiftKey } = e
+  if (e.target.closest?.('input, textarea, select') || !(${KEYS}.test(key) || (shiftKey && code === 'Digit1'))) return
+  if (ctrlKey || metaKey) e.preventDefault()
+  parent.postMessage({ key: { key, code, ctrlKey, metaKey, shiftKey } }, '*')
+})`
+
+/** The prototype running for real, shut off from this app and from the internet. hear: gets everything else the page reports, and is only there on the canvas. */
+export function WirePlayer({ html, system, open, close, hear: more }: { html: string; system: System; open: (screen: string, byHand: boolean) => void; close: () => void; hear?: (frame: HTMLIFrameElement, message: Record<string, any>) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   useEffect(() => {
     const hear = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow) return
-      if (typeof e.data?.goto === 'string') open(e.data.goto)
-      if (e.data?.close === true) close()
+      if (e.source !== frame.current?.contentWindow || !e.data) return
+      // The page could make up a click or a key. A real one leaves the focus in the page.
+      const byHand = document.activeElement === frame.current
+      if (typeof e.data.goto === 'string') open(e.data.goto, byHand && e.data.byHand === true)
+      if (byHand && e.data.close === true) close()
+      more?.(frame.current!, e.data)
     }
     window.addEventListener('message', hear)
     return () => window.removeEventListener('message', hear)
   })
-  return <iframe ref={frame} className="wire" title="Prototype" sandbox="allow-scripts" srcDoc={wirePage(system, html, BRIDGE)} />
+  return <iframe ref={frame} className={more ? 'wire running' : 'wire'} title="Prototype" sandbox="allow-scripts" srcDoc={wirePage(system, html, more ? BRIDGE + ON_CANVAS : BRIDGE)} />
 }
+
+/** A click on a part that opens another page. A page that goes on by itself only does so while nothing on it is picked. */
+function follow(name: string, byHand: boolean) {
+  if (get().step !== 'plan' || (!byHand && get().sel)) return
+  const { project, target, run } = get()
+  const next = project.screens.find((s) => s.stage === 'wire' && s.name === name)
+  if (!next) return say(`There is no page called ${name} yet.`, true)
+  if (next.id !== target) move(next.id, [...run.trail, target])
+}
+
+const press = (on: HTMLElement, init: KeyboardEventInit) => on.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }))
+
+/** The page running right where it is drawn. An AI wrote it, so what it reports can only move the view, press the keys above and change its own drawing. */
+export const WireRun = memo(function WireRun({ html, system, shows }: { html: string; system: System; shows: (html: string) => void }) {
+  return <WirePlayer html={html} system={system} open={follow} close={() => set({ sel: null })} hear={(frame, { used, wheel, key, shows: now }) => {
+    if (typeof now === 'string') shows(now)
+    if (used && get().sel && document.activeElement === frame) set({ sel: null })
+    // Only what a person pressed just now, and only these keys. The page could make up any other.
+    if (key && document.activeElement === frame && navigator.userActivation.isActive) {
+      const { ctrlKey, metaKey, shiftKey } = key
+      if (KEYS.test(key.key)) press(frame, { key: String(key.key), ctrlKey, metaKey, shiftKey })
+      else if (key.code === 'Digit1') press(frame, { code: 'Digit1', shiftKey: true })
+    }
+    if (!wheel) return
+    const box = frame.getBoundingClientRect(), { z } = get().view
+    frame.dispatchEvent(new WheelEvent('wheel', { ...wheel, clientX: box.x + wheel.clientX * z, clientY: box.y + wheel.clientY * z, bubbles: true, cancelable: true }))
+  }} />
+})
