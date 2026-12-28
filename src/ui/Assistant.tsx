@@ -1,7 +1,7 @@
 // The chat with the AI. In the plan every page and feature has its own, in the design step there is one for all pages, and in the build step one about the whole project.
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { ArrowUp, MessageSquarePlus, Undo2, X } from 'lucide-react'
-import { addScreen, sendMessage } from '../ai.ts'
+import { addImages, addScreen, sendMessage } from '../ai.ts'
 import { NONE } from '../core/architecture.ts'
 import { sample } from '../core/sample.ts'
 import { drawn } from '../core/tokens.ts'
@@ -9,7 +9,7 @@ import { SAMPLE_WIRE } from '../core/wire.ts'
 import { tidy } from '../html.ts'
 import { layersOf, pathTo } from '../layers.ts'
 import { chatNow, get, homeTool, onCanvas, set, undo, use, type Project } from '../store.ts'
-import { showAll } from './Canvas.tsx'
+import { centre, showAll } from './Canvas.tsx'
 import { JobBar } from './Composer.tsx'
 import { NeedsAi } from './parts.tsx'
 
@@ -23,6 +23,8 @@ function addSample() {
 
 const changed = (a: Project, b: Project) => (Object.keys(b) as (keyof Project)[]).some((k) => k !== 'chat' && a[k] !== b[k])
 
+const withFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+
 /** width: how wide a new page gets. */
 export function Assistant({ width = 0, hidden = false }: { width?: number; hidden?: boolean }) {
   const { project, step, target, off, job, status, sel, past, tool } = {
@@ -31,6 +33,7 @@ export function Assistant({ width = 0, hidden = false }: { width?: number; hidde
   const about = use(chatNow)
   const text = use((s) => s.typed), queue = use((s) => s.line)
   const list = useRef<HTMLDivElement>(null)
+  const [over, setOver] = useState(false)
 
   // The build step is about the whole project, so no page is picked there.
   const styled = step === 'design', building = step === 'build', locked = building || project.system.locked
@@ -63,11 +66,16 @@ export function Assistant({ width = 0, hidden = false }: { width?: number; hidde
     void sendMessage({ ...about(drawing ? null : target), text: message, feature: feature?.id ?? '', part: picked?.id ?? '' }, more.map(about))
   }
 
+  // Outside the canvas there is no place it was dropped on, so it goes where the view is.
+  const add = (files: FileList) => void addImages([...files], building ? { x: 0, y: 0 } : centre())
+
   const name = screen?.name ?? ''
   const placeholder = building ? 'Ask anything, or say what should change' : !locked ? 'Lock your design system first' : planning ? 'What should people be able to do?' : busy ? 'Write the next message' : styled && !screen ? 'Pick a page first' : !screen ? 'What is this page for?'
     : marks.length ? `Send your ${marks.length > 1 ? `${marks.length} comments` : 'comment'}, or add something` : picked ? `What should change on ${picked.name}?` : designing ? `Any wishes for ${name}?` : `What should change on ${name}?`
   return (
-    <section className="assistant" hidden={hidden} aria-label="Assistant">
+    <section className="assistant" hidden={hidden} aria-label="Assistant" data-over={over}
+      onDragOver={(e) => { if (withFiles(e)) { e.preventDefault(); setOver(styled) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setOver(false) }}
+      onDrop={(e) => { setOver(false); if (withFiles(e)) { e.preventDefault(); add(e.dataTransfer.files); e.currentTarget.querySelector('textarea')!.focus() } }}>
       <div ref={list} className="said" aria-live="polite">
         {/* The open question is in the same list, so it stays the same element once it is answered and doesn't come in twice. */}
         {(asking ? [...said, { who: 'you', text: asking }] : said).map((c, i) => (
@@ -99,6 +107,8 @@ export function Assistant({ width = 0, hidden = false }: { width?: number; hidde
           </div>
         )}
         <textarea rows={2} value={text} disabled={!locked} aria-label="Message to the assistant" placeholder={placeholder} onChange={(e) => set({ typed: e.target.value })}
+          /* Some programs put a picture next to copied text. */
+          onPaste={(e) => { if (e.clipboardData.files.length && !e.clipboardData.getData('text')) { e.preventDefault(); add(e.clipboardData.files) } }}
           onKeyDown={(e) => { if (e.key === 'Escape') job?.stop(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (ready && enough) void send(text.trim()) } }} />
         <div className="composer-foot">
           {screen && !designing && !planning && <button aria-pressed={tool === 'mark'} title="Then click on a part, or draw a box (M)" onClick={() => set({ tool: tool === 'mark' ? homeTool() : 'mark', sel: null })}><MessageSquarePlus /> Comment</button>}

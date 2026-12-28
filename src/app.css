@@ -605,6 +605,7 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .said .job { padding: 0; background: none; box-shadow: none; }
 .assistant .composer { flex: none; position: sticky; bottom: var(--s3); margin: 0 var(--s3) var(--s3); background: var(--control); box-shadow: 0 0 0 var(--s3) var(--panel); }
 .assistant .chip { background: var(--panel); }
+.assistant[data-over='true'] .composer { outline: 2px solid var(--accent); }
 .assistant .composer textarea { padding: var(--s1); font-size: 0.8125rem; }
 .assistant .composer-foot button:not(.primary) { background: var(--panel); }
 .composer .send { padding: 0.375rem; border-radius: 0.5625rem; }
