@@ -5,6 +5,7 @@ import { start, type Play } from './core/play.ts'
 import { withScale } from './core/taste.ts'
 import { DEFAULT_SYSTEM, type Stage, type System } from './core/tokens.ts'
 import { upgrade, type Node } from './core/tree.ts'
+import { START, startWith, type Parts } from './core/architecture.ts'
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Screen {
@@ -47,7 +48,7 @@ export interface Project {
   /** The one the person approved. */
   direction: Direction | null
   system: System; screens: Screen[]; features: Feature[]; chat: Said[]; brief: string
-  stack: string; plan: Plan | null
+  parts: Parts; plan: Plan | null
   /** Name of the folder the code goes into, set when building starts. */
   folder: string
 }
@@ -122,7 +123,7 @@ export interface State {
 
 const EMPTY: Project = {
   name: 'Untitled project', idea: '', sites: [], refs: [], marks: [], taste: null, direction: null,
-  system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', stack: '', plan: null, folder: '',
+  system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', parts: START, plan: null, folder: '',
 }
 const FRESH = {
   project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, words: false, play: {}, sel: null, target: '', feature: '', tab: 'prototype', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
@@ -320,13 +321,13 @@ export async function route() {
       if (state.id === id) set({ cards })
       return
     }
-    const saved = await call<(Project & { step: StepId }) | null>(`/api/projects/${id}`)
+    const saved = await call<(Project & { step: StepId; stack?: string }) | null>(`/api/projects/${id}`)
     if (state.id !== id) return
     if (!saved) throw new Error('There is no project at this address.')
-    const { step, ...project } = upgrade(saved)
+    const { step, stack, ...project } = upgrade(saved)
     set({
       project: {
-        ...EMPTY, ...project, direction: project.direction && withScale(project.direction),
+        ...EMPTY, ...project, parts: project.parts ?? startWith(stack), direction: project.direction && withScale(project.direction),
         taste: project.taste ? { ...project.taste, directions: project.taste.directions.map(withScale) } : null,
       }, save: 'saved',
     })

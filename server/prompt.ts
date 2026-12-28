@@ -339,18 +339,20 @@ ${s.roles.map((r: Role) => `${r.name} (job ${r.job || 'their own'}): ${[r.ref, r
 
 // ---------- building ----------
 
-export const PLAN_PROMPT = `You plan how to build a designed product in code. You get the stack, the brief and the list of finished screens. The design itself is in a design folder: tokens.css, one HTML file per screen showing exactly how it looks, brief.md and taste.md.
+export const PLAN_PROMPT = `You plan how to build a designed product in code. You get what it is built with, the brief and the list of finished screens. The design itself is in a design folder: tokens.css, one HTML file per screen showing exactly how it looks, brief.md and taste.md.
 
 - summary: how the app is put together, in two or three sentences a designer understands.
 - run: the exact shell commands that install and start it, joined with "&&".
 - tasks: 4 to 10 steps in build order, each leaving the project in a working state. Start with the project setup and the tokens, then shared components, then the screens one by one, then states and checks. title: a few words. detail: what gets built and which files, in one to three sentences.
 
-Pick the usual, current way of doing things in that stack. Few dependencies. Placeholder data lives in one file so it is easy to replace.`
+Pick the usual, current way of doing things with these parts. "Not needed" means the project has none, so don't plan it. Few dependencies. Placeholder data lives in one file so it is easy to replace.`
 
 export const planSchema = object({ summary: string, run: string, tasks: array(object({ title: string, detail: string })) })
 
 export const planContent = (req: PlanRequest) => `Project: ${req.project}
-Stack: ${req.stack}
+Built with:
+${req.stack}
+
 Screens: ${req.screens.join(', ')}
 ${req.direction ? `\n<taste>\n${req.direction}\n</taste>` : ''}${req.brief ? `\n<brief>\n${req.brief}\n</brief>` : ''}${req.wish ? `\nThe person also said: ${req.wish}` : ''}`
 
@@ -368,7 +370,9 @@ ${DATA_ONLY}
 
 Write real semantic markup, visible focus, labels on fields, and layouts that also work on a phone. Build only what the current task asks for, complete, with nothing left as a stub. When it is done, reply with one or two plain sentences about what now exists.`
 
-export const buildContent = (req: BuildRequest, files: string[]) => `Stack: ${req.stack}
+export const buildContent = (req: BuildRequest, files: string[]) => `Built with:
+${req.stack}
+
 How it is put together: ${req.plan.summary}
 
 The plan:

@@ -1,35 +1,25 @@
-// The last step: pick a stack, agree on a plan, and let the AI write the code.
+// The last step: decide on the architecture, agree on a plan, and let the AI write the code.
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Check, Copy, Hammer, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { askForPlan, buildAll } from '../ai.ts'
 import type { Plan, Task } from '../core/protocol.ts'
 import { edit, go, say, use } from '../store.ts'
+import { Cards, Picked } from './Cards.tsx'
 import { JobBar, Notice } from './Composer.tsx'
 import { NeedsAi, useReady } from './parts.tsx'
-
-const STACKS: [string, string][] = [
-  ['Next.js, React and Tailwind CSS', 'Websites and web apps that need to be found by search engines.'],
-  ['Vite, React and TypeScript', 'Web apps behind a login. Small and quick to change.'],
-  ['Vite, Vue and TypeScript', 'The same, when your team knows Vue.'],
-  ['SvelteKit', 'Fast pages with little code.'],
-  ['Plain HTML, CSS and JavaScript', 'A few pages without anything to install.'],
-  ['SwiftUI', 'An app for iPhone and iPad.'],
-]
 
 export function BuildStep() {
   const project = use((s) => s.project)
   const job = use((s) => s.job)
   const ready = useReady()
   const [wish, setWish] = useState('')
-  const { stack, plan, folder } = project
+  const { parts, plan, folder } = project
   const styled = project.screens.filter((s) => s.stage === 'styled')
   const building = job?.kind === 'build'
   const left = plan?.tasks.filter((t) => !t.done).length ?? 0
-  const pickStack = (to: string) => edit((p) => ({ ...p, stack: to }), 'stack')
   if (!styled.length) {
     return <main className="stage"><div className="empty"><h2>Design a screen first</h2><p>The code is written from your finished designs, so there has to be at least one.</p><button className="primary" onClick={() => go('design')}>Go to design</button></div></main>
   }
-  const custom = stack && !STACKS.some(([s]) => s === stack)
   return (
     <div className="system build">
       <nav className="panel left" aria-label="What gets built">
@@ -44,20 +34,20 @@ export function BuildStep() {
         <JobBar />
         <section className="build-part">
           <h1>What should it be built with?</h1>
-          <fieldset disabled={!!job} className="stacks">
-            {STACKS.map(([s, about]) => <button key={s} aria-pressed={s === stack} onClick={() => pickStack(s)}><strong>{s}</strong><span>{about}</span></button>)}
-          </fieldset>
-          <input aria-label="Another stack" placeholder="Or type your own, such as Laravel with Livewire" value={custom ? stack : ''} disabled={!!job} onChange={(e) => pickStack(e.target.value)} />
+          <fieldset disabled={!!job}><Cards parts={parts} page={styled.find((s) => s.width > 600) ?? styled[0]!} /></fieldset>
         </section>
         {plan && <PlanEditor plan={plan} disabled={!!job} />}
         {building && job.text && <pre className="log" aria-label="Files written">{job.text}</pre>}
       </main>
       <aside className="panel right">
         <section>
+          <h2>Architecture</h2>
+          <Picked parts={parts} />
+        </section>
+        <section>
           <h2>1. Plan</h2>
           <textarea rows={3} aria-label="Wishes for the plan" placeholder="Anything to keep in mind? (optional)" value={wish} onChange={(e) => setWish(e.target.value)} />
-          <button className={plan ? 'wide' : 'wide primary'} disabled={!ready || !stack} onClick={() => void askForPlan(wish)}><Sparkles /> {plan ? 'Plan again' : 'Propose a plan'}</button>
-          {!stack && <p className="hint">Pick what to build with first.</p>}
+          <button className={plan ? 'wide' : 'wide primary'} disabled={!ready} onClick={() => void askForPlan(wish)}><Sparkles /> {plan ? 'Plan again' : 'Propose a plan'}</button>
           {plan?.tasks.some((t) => t.done) && <p className="hint">A new plan starts a new folder. The old code stays where it is.</p>}
           <NeedsAi wide />
         </section>

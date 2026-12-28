@@ -2,6 +2,7 @@ import type {
   BriefRequest, BuildEvent, FeaturePlan, FeatureRequest, BuildRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
   Sheet, Snapshot, Taste, TasteRequest, TextEvent, ValueEvent, WhyRequest,
 } from './core/protocol.ts'
+import { partsText } from './core/architecture.ts'
 import { addComponents, type Component } from './core/library.ts'
 import { applyRule, type RuleAnswer } from './core/rule.ts'
 import { directionText } from './core/taste.ts'
@@ -455,7 +456,7 @@ export const askForBrief = () => run({ kind: 'brief', label: 'Writing the brief'
 export const askForPlan = (wish: string) => run({ kind: 'plan', label: 'Planning the build' }, async (signal) => {
   const { project: p } = get()
   const body: PlanRequest = {
-    project: p.name, stack: p.stack, brief: p.brief, direction: directionText(p.direction), wish,
+    project: p.name, stack: partsText(p.parts), brief: p.brief, direction: directionText(p.direction), wish,
     screens: p.screens.filter((s) => s.stage === 'styled').map((s) => s.name),
   }
   const plan = await value<Plan>('/api/plan', body, signal)
@@ -471,12 +472,12 @@ export const buildAll = () => run({ kind: 'build', label: 'Writing out the desig
   }
   const spec = makeSpec(get().project)
   for (;;) {
-    const { plan, stack, folder } = get().project
+    const { plan, parts, folder } = get().project
     const task = plan!.tasks.findIndex((t) => !t.done)
     if (task < 0) break
     patchJob({ label: `Step ${task + 1} of ${plan!.tasks.length}: ${plan!.tasks[task].title}`, text: '' })
     let finished = false
-    const body: BuildRequest = { folder, stack, plan: plan!, task, spec }
+    const body: BuildRequest = { folder, stack: partsText(parts), plan: plan!, task, spec }
     await events<BuildEvent>('/api/build', body, signal, (e) => {
       if (e.t === 'file') patchJob({ text: `${get().job?.text ?? ''}${e.path}\n` })
       if (e.t === 'error') throw new Error(e.message)

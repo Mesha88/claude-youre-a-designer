@@ -108,6 +108,9 @@ export function NeedsAi({ wide }: { wide?: boolean }) {
   return <button className={wide ? 'wide warn-text' : 'warn-text'} title={status.reason} onClick={recheck}>AI not connected. Check again</button>
 }
 
+/** Scrolls to a part of the page. */
+export const goTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+
 export const useReady = () => {
   const [connected, job] = [use((s) => !!s.status?.connected), use((s) => !!s.job)]
   return connected && !job
