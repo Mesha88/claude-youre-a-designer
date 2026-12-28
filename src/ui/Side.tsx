@@ -8,13 +8,13 @@ import { ICONS, type Node, type Style } from '../core/tree.ts'
 import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
 import { makeComponent, openComponent, restyleLayer } from '../library.ts'
-import { aside, edit, editNode, editScreen, get, onCanvas, openMark, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
+import { aside, edit, editNode, editScreen, featureWith, get, onCanvas, openMark, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
 import { Assistant } from './Assistant.tsx'
 import { fit, markLayer } from './Canvas.tsx'
 import { Field, Row } from './controls.tsx'
 import { StyleFields } from './StyleFields.tsx'
 
-const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
+export const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
 
 /** Everything that was pointed at, with the comments in full. */
 export function Marks() {
@@ -145,7 +145,7 @@ function renamePage(page: Screen, raw: string) {
 /** The page the assistant is on. */
 function PageRow({ screen }: { screen: Screen }) {
   const busy = use((s) => worksOn(s.job, screen.id)), drawn = use((s) => s.project.screens.some((d) => d.id === screen.from))
-  const inFeature = use((s) => !!s.feature)
+  const inFeature = use((s) => !!featureWith(s, screen.id))
   const what = inFeature ? 'Take out of this feature' : screen.stage === 'styled' && drawn ? 'Delete this design. The drawing stays.' : 'Delete page'
   return (
     <section>

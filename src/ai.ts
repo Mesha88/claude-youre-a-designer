@@ -9,7 +9,7 @@ import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { placePage } from './features.ts'
 import { briefOf, makeSpec } from './spec.tsx'
-import { boardOf, edit, editMark, get, homeTool, move, newId, onCanvas, openMark, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { boardOf, edit, editMark, featureWith, get, homeTool, move, newId, onCanvas, openMark, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -508,7 +508,7 @@ export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes' | 'whole'>) {
 }
 
 export function removeSelected() {
-  const { sel, target, project, job, feature } = get()
+  const { sel, target, project, job } = get(), feature = sel ? featureWith(get(), sel.id) : ''
   // The AI's answer would bring back anything removed from the screen it is changing.
   if (!sel || worksOn(job, sel.type === 'node' ? sel.screen : sel.id)) return
   if (sel.type === 'node') {

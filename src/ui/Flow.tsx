@@ -4,7 +4,7 @@ import { Check, Play } from 'lucide-react'
 import { arrowsOf, type Exit, type Stop } from '../flow.ts'
 import { labelOf, setData } from '../html.ts'
 import { pick } from '../layers.ts'
-import { editScreen, get, use, worksOn, type Screen } from '../store.ts'
+import { editScreen, get, set, use, worksOn, type Screen } from '../store.ts'
 import { boxes, fit, pageIn, plain } from './Canvas.tsx'
 
 const spot = (x: number, y: number): CSSProperties => ({ left: x, top: y })
@@ -33,11 +33,12 @@ function measure(screens: Screen[], root: Element): Stop[] | null {
   return stops.every((s) => s !== null) ? stops : null
 }
 
-/** drawn: goes up whenever something on one of the pages may have moved. */
-export const Arrows = memo(function Arrows({ screens, drawn }: { screens: Screen[]; drawn: number }) {
-  const sel = use((s) => s.sel)
+/** drawn: goes up whenever something on one of the pages may have moved. topic: the feature these pages belong to, when several flows are on the canvas at once. */
+export const Arrows = memo(function Arrows({ screens, drawn, topic }: { screens: Screen[]; drawn: number; topic?: string }) {
+  // With several flows, a picked part only gets its handle in the one it was picked in.
+  const sel = use((s) => (topic === undefined || s.feature === topic ? s.sel : null))
   // A feature is a path from start to end. All pages together are not, so they only show what is linked.
-  const path = use((s) => !!s.feature)
+  const path = use((s) => topic !== undefined || !!s.feature)
   // The answer replaces the page, and with it everything that was changed on it meanwhile.
   const busy = use((s) => s.sel?.type === 'node' && worksOn(s.job, s.sel.screen))
   const svg = useRef<SVGSVGElement>(null)
@@ -51,12 +52,14 @@ export const Arrows = memo(function Arrows({ screens, drawn }: { screens: Screen
 
   // The start and end only show up once the pages are measured, and they have to be in view too.
   const row = stops.map((s) => s.id).join()
-  useEffect(() => { if (row) fit() }, [row])
+  useEffect(() => { if (row && topic === undefined) fit() }, [row, topic])
 
   // Until the new pages are measured, the old arrows would point at nothing.
   if (!stops.length || stops.length !== screens.length || stops.some((s, i) => s.id !== screens[i]!.id)) return <svg ref={svg} className="arrows" aria-hidden />
   const arrows = arrowsOf(stops, sel?.type === 'node' ? sel : undefined).filter((a) => path || a.way !== 'missing')
   const [first, last] = [stops[0]!, stops.at(-1)!], out = first.w / 10
+  // Zoomed out, labels grow until they fill the space between two pages.
+  const room = Math.min(10, ...stops.slice(1).map((s, i) => (s.x - stops[i]!.x - stops[i]!.w) / 80))
   const from = sel?.type === 'node' ? screens.find((s) => s.id === sel.screen) : undefined
   const item = from && svg.current?.parentElement?.querySelector<HTMLElement>(`[data-item="${from.id}"]`)
   const part = item && boxes(item).find((b) => sel?.type === 'node' && b.id === sel.id)?.r
@@ -96,7 +99,7 @@ export const Arrows = memo(function Arrows({ screens, drawn }: { screens: Screen
         </>
       )}
       {arrows.map((a, i) => a.label && (
-        <button key={`${a.from} ${a.el || a.name} ${a.to}`} data-ui className="flow-label" data-way={a.way} disabled={!a.el} style={{ ...spot(...a.label), '--i': i } as CSSProperties} onClick={() => pick(screens.find((s) => s.id === a.from)!, a.el)}>{a.name}</button>
+        <button key={`${a.from} ${a.el || a.name} ${a.to}`} data-ui className="flow-label" data-way={a.way} disabled={!a.el} style={{ ...spot(...a.label), '--i': i, '--room': room } as CSSProperties} onClick={() => { if (topic !== undefined) set({ feature: topic }); pick(screens.find((s) => s.id === a.from)!, a.el) }}>{a.name}</button>
       ))}
       {grip && <button data-ui className="grip" tabIndex={-1} aria-label="Pull an arrow to another page" title="Pull an arrow to another page" style={spot(grip.x, grip.y)}
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setPull(at(e)) }} onPointerMove={(e) => pull && setPull(at(e))} onPointerUp={drop} onPointerCancel={() => setPull(null)} />}

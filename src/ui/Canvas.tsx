@@ -8,13 +8,14 @@ import { topmost } from '../core/tree.ts'
 import { outer, shownAs } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, step as walk } from '../layers.ts'
 import { writeRule } from '../library.ts'
-import { edit, editMark, get, homeTool, inPrototype, onCanvas, openMark, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
-import { NeedsAi, useReady } from './parts.tsx'
+import { edit, editMark, featureWith, get, homeTool, inPrototype, onCanvas, openMark, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
+import { land, landing, openTopic, Pins, Sheet, type Drop, type Extra } from './Blueprint.tsx'
 import { Arrows } from './Flow.tsx'
+import { NeedsAi, useReady } from './parts.tsx'
 import { Tree } from './Tree.tsx'
 import { WireFrame, WireRun } from './Wire.tsx'
 
-const clampZoom = (z: number) => Math.min(4, Math.max(0.05, z))
+const clampZoom = (z: number) => Math.min(4, Math.max(0.02, z))
 const editing = (el: EventTarget | null) => el instanceof HTMLElement && !!el.closest('input, textarea, select, dialog')
 
 export function zoomBy(factor: number, at?: { x: number; y: number }) {
@@ -25,10 +26,10 @@ export function zoomBy(factor: number, at?: { x: number; y: number }) {
   set({ view: { z, x: c.x - ((c.x - view.x) * z) / view.z, y: c.y - ((c.y - view.y) * z) / view.z } })
 }
 
-/** Fits one item, or everything, below the toolbar. */
-export function fit(id?: string) {
+/** Fits one item, a few parts, or everything, below the toolbar. */
+export function fit(id?: string | Element[]) {
   const canvas = document.querySelector('.canvas')
-  const items = [...document.querySelectorAll<HTMLElement>(id ? `[data-item="${id}"]` : '[data-item], .shot-soon, .flow-end')]
+  const items = typeof id === 'object' ? id : [...document.querySelectorAll(id ? `[data-item="${id}"]` : '[data-item], .shot-soon, .flow-end, .topic')]
   if (!canvas || !items.length) return
   const box = canvas.getBoundingClientRect()
   const { view } = get()
@@ -110,18 +111,22 @@ export function Canvas({ children }: { children: ReactNode }) {
   const [hover, setHover] = useState<Hover | null>(null)
   const [target, tab, feature] = [use((s) => s.target), use((s) => s.tab), use((s) => s.feature)]
   const { refs, screens, sites, marks } = useMemo(() => onCanvas(project, step), [project, step, target, tab, feature])
-  const plan = step === 'plan', flow = plan && tab === 'flow', run = use((s) => (s.tab === 'flow' ? 0 : s.run.n))
-  // The arrows of a flow follow whatever its pages show.
+  const plan = step === 'plan', flow = plan && tab === 'flow', board = plan && tab === 'blueprint', run = use((s) => (s.tab === 'prototype' ? s.run.n : 0))
+  // The arrows and specs follow whatever the pages show.
   const [drawnAt, setDrawnAt] = useState(0)
   const redrawn = useCallback(() => setDrawnAt((n) => n + 1), [])
   const drafting = job?.draft?.from
+  const [drop, setDrop] = useState<Drop | null>(null)
+  // The part of the blueprint that was used last. A page is on it several times, and its comment opens there.
+  const [zone, setZone] = useState('')
 
   // Each step, and each page of the plan, starts with everything in view.
   useEffect(() => {
+    if (board) return
     fit()
     // A drawn page only has its full height once its frame has loaded.
     el.current!.querySelectorAll('iframe.wire').forEach((f) => f.addEventListener('load', () => setTimeout(fit, 50), { once: true }))
-  }, [step, plan && (flow ? `flow ${feature}` : `${screens[0]?.id} ${screens[0]?.width} ${run}`)])
+  }, [step, plan && (board ? tab : flow ? `flow ${feature}` : `${screens[0]?.id} ${screens[0]?.width} ${run}`)])
   // Bring a new page into view while it is being drawn. If nothing comes of it, show what is there.
   const drawing = job?.draft ? job.started : 0
   useEffect(() => {
@@ -233,7 +238,13 @@ export function Canvas({ children }: { children: ReactNode }) {
     if (e.button !== 0) return
     const item = at.closest<HTMLElement>('[data-item]') ?? at.closest('[data-label]')?.parentElement?.querySelector<HTMLElement>('[data-item]')
     const id = item?.dataset.item
-    if (!item || !id) return pan(e, () => set({ sel: null }))
+    const topic = at.closest<HTMLElement>('.topic'), from = topic?.dataset.topic ?? ''
+    if (from && at.closest('.topic-title') && tool === 'select') return carry(e, topic!, from, () => openTopic(from))
+    if (!item || !id) return pan(e, () => (topic ? openTopic(from) : set({ sel: null })))
+    if (topic) {
+      set({ feature: from })
+      setZone(at.closest<HTMLElement>('.zone')!.dataset.zone!)
+    }
     const screen = project.screens.find((s) => s.id === id)
 
     if (tool === 'mark') {
@@ -274,6 +285,8 @@ export function Canvas({ children }: { children: ReactNode }) {
       if (node && pathTo(layersOf(screen), node).length > (screen.stage === 'styled' ? 1 : 0)) pick(screen, node)
       else set({ sel: { type: 'screen', id }, target: id })
     }
+    const slot = at.closest<HTMLElement>('.slot')
+    if (slot && tool === 'select') return carry(e, slot, from, click)
     // The plan puts its pages in place itself, so dragging one moves the view.
     if (plan) return pan(e, click)
     track(e, (dx, dy) => {
@@ -288,6 +301,24 @@ export function Canvas({ children }: { children: ReactNode }) {
     }, (moved) => { if (!moved) click() })
   }
 
+  /** Drags a page or a whole feature of the blueprint to another place. */
+  const carry = (e: PointerEvent, moved: HTMLElement, from: string, click: () => void) => {
+    let [to, went]: [Drop | null, boolean] = [null, false]
+    track(e, (dx, dy, m) => {
+      const { z } = get().view
+      went = true
+      moved.dataset.carried = ''
+      moved.style.transform = `translate(${dx / z}px, ${dy / z}px)`
+      setDrop((to = landing(moved, m.clientX, m.clientY)))
+    }, (done) => {
+      delete moved.dataset.carried
+      moved.style.transform = ''
+      setDrop(null)
+      if (done && to) land(to, from)
+      else if (!went) click()
+    })
+  }
+
   /** Shows what a click would pick. */
   const onPointerMove = (e: PointerEvent) => {
     const item = e.buttons || space || !['select', 'mark'].includes(tool) ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-item]')
@@ -300,7 +331,11 @@ export function Canvas({ children }: { children: ReactNode }) {
     setHover(layer && box ? { item: screen.id, id, name: layer.use || layer.name, rect: box.r } : null)
   }
 
-  const overlays = (id: string) => marks.filter((m) => m.item === id)
+  // The same lists as long as no comment changes, so moving the view doesn't draw every page again.
+  const notes = useMemo(() => new Map(marks.map((m) => [m.item, marks.filter((x) => x.item === m.item)])), [marks])
+  const overlays = (id: string) => notes.get(id) ?? NONE
+  // shortcut: every page runs on its own in each place it is shown, share one copy when a project gets past 20 or so pages.
+  const draw = (s: Screen, extra?: Extra) => <ScreenItem key={plan ? `${s.id} ${run}` : s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} moved={flow || board ? redrawn : undefined} {...extra} />
   return (
     <div
       ref={el} className="canvas" data-tool={space ? 'pan' : tool} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={() => setHover(null)}
@@ -316,9 +351,9 @@ export function Canvas({ children }: { children: ReactNode }) {
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--z': view.z } as CSSProperties}>
         {sites.map((s) => <SiteItem key={s.id} site={s} />)}
         {refs.map((r) => <RefItem key={r.id} item={r} marks={overlays(r.id)} draft={draft?.item === r.id ? draft.rect : null} />)}
-        {screens.map((s) => s.id !== drafting && <ScreenItem key={plan ? `${s.id} ${run}` : s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} moved={flow ? redrawn : undefined} />)}
+        {board ? <Sheet draw={draw} drawn={drawnAt} drop={drop} zone={zone} /> : screens.map((s) => s.id !== drafting && draw(s))}
         {flow && <Arrows screens={screens} drawn={drawnAt} />}
-        {job?.draft && !flow && (
+        {job?.draft && !flow && !board && (
           <div className="item" style={{ translate: `${job.draft.x}px ${job.draft.y}px`, width: job.draft.width }}>
             <div className="item-label"><span>{job.draft.name}</span></div>
             <div className="frame working" data-item="draft" style={{ minHeight: deviceHeight(job.draft.width) }}>
@@ -354,9 +389,10 @@ const around = (ref: Ref, p: Rect): Rect => {
   return { w, h, x: Math.min(ref.w - w, Math.max(0, p.x - w / 2)), y: Math.min(ref.h - h, Math.max(0, p.y - h / 2)) }
 }
 
+const NONE: Mark[] = []
 const isSel = (sel: Selection, type: string, id: string) => sel?.type === type && sel.id === id
 
-const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draft, hover, moved }: { screen: Screen; project: Project; busy: boolean; marks: Mark[]; draft: Rect | null; hover: Hover | null; /** Called when its parts may have moved. */ moved?: () => void }) {
+const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draft, hover, moved, no, specs, note = true }: { screen: Screen; project: Project; busy: boolean; marks: Mark[]; draft: Rect | null; hover: Hover | null; /** Called when its parts may have moved. */ moved?: () => void } & Partial<Extra>) {
   const { sel, target, tool, outline, zoom, plays } = { sel: use((s) => s.sel), target: use((s) => s.target), tool: use((s) => s.tool), outline: use((s) => s.outline), zoom: use((s) => s.view.z), plays: use((s) => s.play) }
   const wire = screen.stage === 'wire'
   const live = use((s) => (s.job?.target === screen.id ? s.job.live : null))
@@ -382,7 +418,7 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
   return (
     <div className="item" style={{ translate: `${screen.x}px ${screen.y}px`, width: screen.width }}>
       <div className="item-label" data-label data-active={target === screen.id}>
-        <span>{screen.name}</span>
+        <span>{no && <b>{no}</b>}{screen.name}</span>
         {(!wire || issues.length > 0) && (
           <span className={hard ? 'badge bad' : issues.length ? 'badge warn' : 'badge good'} title={issues.map((i) => i.text).join('\n') || 'Every value comes from your system'}>
             {issues.length ? <TriangleAlert /> : <Check />}
@@ -402,8 +438,9 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
           )}
         {running && <WireRun html={runs} system={project.system} shows={shows} />}
         {hover && hover.id !== node && <div className="hovered" style={at(hover.rect)}><span>{hover.name}</span></div>}
+        {specs && !live && <Pins specs={specs} />}
         {touched && <div className="touched" style={at(touched)}><span>AI</span></div>}
-        {!live && <Marks marks={placed} draft={draft} role={plan || target === screen.id ? 'change' : 'take'} />}
+        {!live && <Marks marks={placed} draft={draft} role={plan || target === screen.id ? 'change' : 'take'} note={note} />}
       </div>
       {node && !wire && <style>{`[data-item="${screen.id}"] [data-node="${CSS.escape(node)}"]{outline:calc(0.125rem/var(--z)) solid var(--accent) !important;outline-offset:calc(-0.0625rem/var(--z))}`}</style>}
     </div>
@@ -444,7 +481,8 @@ const RefItem = memo(function RefItem({ item, marks, draft }: { item: Ref; marks
 
 const at = (r: Rect): CSSProperties => ({ left: r.x, top: r.y, width: r.w, height: r.h })
 
-function Marks({ marks, draft, role }: { marks: Mark[]; draft: Rect | null; role: 'change' | 'take' }) {
+/** note: false where only the comment's place is shown, because it opens on another copy of the page. */
+function Marks({ marks, draft, role, note = true }: { marks: Mark[]; draft: Rect | null; role: 'change' | 'take'; note?: boolean }) {
   const sel = use((s) => s.sel)
   return (
     <>
@@ -452,7 +490,7 @@ function Marks({ marks, draft, role }: { marks: Mark[]; draft: Rect | null; role
       {marks.map((m) => (
         <div key={m.id} className="mark" data-role={m.scope === 'rule' ? 'rule' : role} style={at(m.rect)}>
           <button data-ui className="mark-tag" onClick={() => openMark(m.id, m.item)} title={m.note || (role === 'change' ? 'Change this' : 'Take this')}>{m.label}</button>
-          {isSel(sel, 'mark', m.id) && <MarkNote mark={m} role={role} />}
+          {note && isSel(sel, 'mark', m.id) && <MarkNote mark={m} role={role} />}
         </div>
       ))}
     </>
@@ -469,8 +507,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
   const screen = screens.find((s) => s.id === mark.item)
   const design = screen?.stage === 'styled'
   const rule = design && mark.scope === 'rule'
-  // A page can be open while a feature it isn't part of still is.
-  const feature = use((s) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(mark.item))?.id ?? '')
+  const feature = use((s) => featureWith(s, mark.item))
   const done = () => set({ sel: null })
   // Brings the note into view when it opens past the edge or behind a message.
   useLayoutEffect(() => {

@@ -98,8 +98,8 @@ export interface State {
   target: string
   /** The feature that is open in the plan. '' while a single page is open. */
   feature: string
-  /** How the plan shows its pages: one that runs, or all of them with their links. */
-  tab: 'prototype' | 'flow'
+  /** How the plan shows its pages: one that runs, a feature with its links, or everything with its specs. */
+  tab: 'prototype' | 'flow' | 'blueprint'
   /** The prototype in the plan as it is being clicked through. trail: the pages before this one. n: counts every move, so a page always opens fresh. */
   run: { trail: string[]; way: 'on' | 'back'; n: number }
   /** References left out of the next request. */
@@ -213,12 +213,17 @@ export const pagesOf = (p: Project, step: StepId) =>
 /** Whether the AI is changing a page right now, or designing it. Until it is done, nobody else should. */
 export const worksOn = (job: Job | null, id: string) => job?.target === id || job?.draft?.from === id
 
-/** What the plan shows: the page that is open, or a flow in a row with room for the arrows. */
+/** Pages in a row, with room for arrows between them. */
+export function inRow(screens: Screen[]): Screen[] {
+  let x = 0
+  return screens.map((s) => { x += s.width * 1.45; return { ...s, x: Math.round(x - s.width * 1.45), y: 0 } })
+}
+
+/** What the plan shows: the page that is open, a flow in a row, or every page. The blueprint puts them in place itself. */
 function planned(p: Project): Screen[] {
   const wires = pagesOf(p, 'plan'), feature = p.features.find((f) => f.id === state.feature)
-  const list = state.tab === 'prototype' ? wires.filter((s) => s.id === state.target) : feature ? feature.pages.flatMap((id) => wires.find((w) => w.id === id) ?? []) : wires
-  let x = 0
-  return list.map((s) => { x += s.width * 1.45; return { ...s, x: Math.round(x - s.width * 1.45), y: 0 } })
+  if (state.tab === 'blueprint') return wires
+  return inRow(state.tab === 'prototype' ? wires.filter((s) => s.id === state.target) : feature ? feature.pages.flatMap((id) => wires.find((w) => w.id === id) ?? []) : wires)
 }
 
 /** Opens a comment. In the plan it is always about the page it is on, so that page becomes the one to change. */
@@ -232,6 +237,9 @@ export function onCanvas(p: Project, step: StepId) {
   const ids = new Set([...refs, ...screens].map((i) => i.id))
   return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
 }
+
+/** The open feature, if this page is in it. A page can also be open while a feature it isn't part of still is. */
+export const featureWith = (s: State, page: string) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(page))?.id ?? ''
 
 export const chatNow = (s: State) => (s.step === 'design' ? 'design' : s.feature || s.target)
 
