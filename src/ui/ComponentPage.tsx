@@ -2,6 +2,7 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, Code, LetterText, Plus, Ruler, Trash2, TriangleAlert, X } from 'lucide-react'
 import { askForRule } from '../ai.ts'
+import { chartOf } from '../core/choose.ts'
 import { contrast } from '../core/color.ts'
 import { mainFont } from '../core/fonts.ts'
 import { exampleOf, flat, instances, resolve, type Component, type Look } from '../core/library.ts'
@@ -12,6 +13,7 @@ import { byJob, defaults, interactive, readable, type Node, type Prop, type Styl
 import { editComponent, removeComponent, renameComponent } from '../library.ts'
 import { go, newId, set, use, type Screen } from '../store.ts'
 import { Field, Row } from './controls.tsx'
+import { Decision } from './Decision.tsx'
 import { NeedsAi, freeName, useReady } from './parts.tsx'
 import { LABEL, StyleFields, valueOf } from './StyleFields.tsx'
 import { css, Tree } from './Tree.tsx'
@@ -35,7 +37,7 @@ export function ComponentPage({ name, system }: { name: string; system: System }
   const used = props.designs.reduce((n, s) => n + instances(s.nodes, name).length, 0)
   const root = resolve(exampleOf(c, props.designs), look)[0]!
   const counts = [[typesOf(c).length, 'type'], [sizesFor(c, look).length, 'size'], [statesOf(root).length, 'state']] as [number, string][]
-  const { bg, fg } = defaults(look)
+  const { bg, fg } = defaults(look), chart = chartFor(c, look)
   const [width, probe] = useRealWidth(name, look, props.designs)
   return (
     <article className="page" style={{ '--surface': bg?.hex, '--on-surface': fg?.hex, '--real': width, colorScheme: isDark(bg?.hex ?? look.base) ? 'dark' : 'light' } as CSSProperties}>
@@ -47,7 +49,7 @@ export function ComponentPage({ name, system }: { name: string; system: System }
         <p className="hint">{title([...counts.filter(([n]) => n > 1).map(([n, what]) => many(n, what)), used ? `used ${many(used, 'time')}` : 'not on a screen yet'].join(', '))}</p>
       </header>
       <div className="tabs" role="tablist" aria-label="Sections">
-        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t}{t === 'Rules' && c.rules.length > 0 && ` ${c.rules.length}`}</button>)}
+        {TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>{t === 'Usage' && chart ? 'Decision flow' : t}{t === 'Rules' && c.rules.length > 0 && ` ${c.rules.length}`}</button>)}
       </div>
       <div role="tabpanel" className="page-body" key={tab}>
         {tab === 'Playground' && <Playground {...props} />}
@@ -346,11 +348,20 @@ function Parts(props: Props) {
 
 // ---------- usage ----------
 
-function Usage({ c, designs }: Props) {
-  const on = designs.map((s) => ({ s, n: instances(s.nodes, c.name) })).filter((x) => x.n.length), types = typesOf(c)
+const chartFor = (c: Component, s: Drawn) => (c.kind === 'button' ? chartOf(typesOf(c).map((t) => t.name), sizesFor(c, s).map((z) => z.name)) : null)
+
+function Usage(props: Props) {
+  const { c, system, designs } = props, chart = chartFor(c, system)
+  const on = designs.map((s) => ({ s, n: instances(s.nodes, c.name) })).filter((x) => x.n.length)
+  // What the chart has no place for, such as a type with a name of its own, is explained in words.
+  const types = [...typesOf(c).filter((t) => !chart || chart.left.types.includes(t.name)), ...(c.sizes ?? []).filter((z) => !chart || chart.left.sizes.includes(z.name))]
   return (
     <>
-      {types.length > 1 && (
+      {chart && (
+        <Decision chart={chart} name={(x) => (x.size === undefined ? nameOf(x.type!) : title(sizesFor(c, system).find((z) => z.name === x.size)!.label))}
+          show={(x) => { const type = x.type ?? chart.steps.find((y) => y.type !== undefined)!.type; return <Show {...props} type={type} size={x.size} icon="none" text={exampleOf(c, designs, type)[0]!.text && x.label} /> }} />
+      )}
+      {types.length > (chart ? 0 : 1) && (
         <section>
           <h2>Which one to use</h2>
           <table className="doc facts">
