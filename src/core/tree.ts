@@ -38,7 +38,7 @@ export interface Node {
   note: string
   /** Id of a reference image on the canvas, or '' for a placeholder. */
   image: string
-  /** The component it is: "button", "button/main" for a variant, "card.title" for a part. */
+  /** The component it is: "button", "button/main" for a variant, "button@large" for a size, "card.title" for a part. */
   use: string
   /** What using it changes on this screen, such as "set tab saved". */
   does: string
@@ -265,7 +265,7 @@ interface Named { system: System; screens: { nodes: Node[] }[] }
 /** Changes style values everywhere: in components and on every screen. */
 function rewrite<P extends Named>(p: P, to: Rewrite): P {
   const go = <T extends { style: Style }>(x: T): T => ({ ...x, style: rewritten(x.style, to) })
-  const components = p.system.components.map((c) => ({ ...go(c), variants: c.variants.map(go), parts: c.parts.map(go) }))
+  const components = p.system.components.map((c) => ({ ...go(c), variants: c.variants.map(go), ...(c.sizes && { sizes: c.sizes.map(go) }), parts: c.parts.map(go) }))
   return { ...p, system: { ...p.system, components }, screens: p.screens.map((x) => ({ ...x, nodes: x.nodes.map(go) })) }
 }
 
@@ -312,7 +312,7 @@ function upgradeFonts<P extends Named>(p: P): P {
 
 export const usesOf = (nodes: Node[], group: Group, name: string) => nodes.filter((n) => points(n.style, group, name)).length
 export const componentsWith = (list: Component[], group: Group, name: string) =>
-  list.filter((c) => [c, ...c.variants, ...c.parts].some((l) => points(l.style, group, name)))
+  list.filter((c) => [c, ...c.variants, ...(c.sizes ?? []), ...c.parts].some((l) => points(l.style, group, name)))
 
 export const nearest = <T extends Step>(steps: T[], px: number): T =>
   steps.reduce((a, b) => (Math.abs(b.px - px) < Math.abs(a.px - px) ? b : a))

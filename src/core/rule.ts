@@ -5,12 +5,12 @@ import { applyPatch, check, clean, styleFrom, type Node, type Upsert } from './t
 
 type WireLook = Omit<Look, 'style'> & { style: string[] }
 /** The form the AI writes: styles as "prop:token" strings, like layers. */
-export type WireComponent = Omit<Component, 'style' | 'variants' | 'parts' | 'rules'> & { style: string[]; variants: WireLook[]; parts: WireLook[] }
+export type WireComponent = Omit<Component, 'style' | 'variants' | 'sizes' | 'parts' | 'rules'> & { style: string[]; variants: WireLook[]; sizes: WireLook[]; parts: WireLook[] }
 
 export const readComponent = (c: WireComponent): Component => {
   const look = (l: WireLook): Look => ({ ...l, style: styleFrom(l.style) })
   const [own] = clean([{ ...c, style: styleFrom(c.style) }])
-  return { ...own!, variants: c.variants.map(look), parts: c.parts.map(look), rules: [] }
+  return { ...own!, variants: c.variants.map(look), sizes: c.sizes.map(look), parts: c.parts.map(look), rules: [] }
 }
 
 export interface RuleAnswer {

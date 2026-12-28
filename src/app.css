@@ -633,6 +633,10 @@ g[data-way='missing'] > .arrow-dot { display: none; }
 .component-box { padding: var(--s1); border-radius: var(--r1); background: #a78bfa1f; }
 .component-box > button { justify-content: flex-start; background: none; }
 .component-box select { flex: 0 1 6rem; background: none; }
+/* With a variant and a size there is no room left for the name beside them. */
+.component-box:has(select + select) { flex-wrap: wrap; }
+.component-box:has(select + select) .component-link { flex-basis: 100%; }
+.component-box:has(select + select) select { flex: 1; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
 .field { display: flex; align-items: center; min-width: 0; border: 1px solid transparent; border-radius: var(--r1); background: var(--control); }
 .field:hover { border-color: var(--line); }

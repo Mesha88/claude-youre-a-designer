@@ -31,7 +31,7 @@ const layer = {
 }
 const looks = array(object({ name: string, about: string, style }))
 const component = object({
-  name: string, about: string, use: array(string), avoid: array(object({ situation: string, instead: string })), kind: pick(KINDS), style, variants: looks, parts: looks,
+  name: string, about: string, use: array(string), avoid: array(object({ situation: string, instead: string })), kind: pick(KINDS), style, variants: looks, sizes: looks, parts: looks,
 })
 const upserts = array(object({ ...layer, after: string }))
 
@@ -58,7 +58,7 @@ const COPY = `- Write real, specific copy for this product. No lorem ipsum, no "
 
 const looksOf = (l: Look[]) => l.map((x) => ({ ...x, style: styleList(x.style) }))
 const written = ({ rules, ...c }: Component) =>
-  `${JSON.stringify({ ...c, style: styleList(c.style), variants: looksOf(c.variants), parts: looksOf(c.parts) })}${rules.map((r) => `\n  Rule: ${r.text}`).join('')}`
+  `${JSON.stringify({ ...c, style: styleList(c.style), variants: looksOf(c.variants), sizes: looksOf(c.sizes ?? []), parts: looksOf(c.parts) })}${rules.map((r) => `\n  Rule: ${r.text}`).join('')}`
 
 /** How layers, components and tokens work. Shared by everything that writes them. */
 function language(s: Drawn) {
@@ -89,11 +89,11 @@ Each style is "property:token". Leave out what you don't need. There is no way t
 - place takes a layer out of the flow: center is a dialog that dims the page, right a side panel that dims the page, bottom a short message, below a menu that hangs under its parent. These need their own bg.
 
 # Components
-A component is a look that is decided once. A layer wears it through use: "button", "button/main" for a variant, "card.title" for a part, which is a layer inside it. The component's styles always win, so style on such a layer only holds what the component leaves open, and is often empty.
+A component is a look that is decided once. A layer wears it through use: "button", "button/main" for a variant, "button@large" or "button/main@large" for a size, "card.title" for a part, which is a layer inside it. The component's styles always win, so style on such a layer only holds what the component leaves open, and is often empty.
 ${s.components.length ? `These exist:\n${s.components.map(written).join('\n')}` : 'None exist yet.'}
 - Use one that exists wherever it fits, and follow its rules. Never rebuild it from loose styles, and don't send it again.
 - Every button, field, tab, navigation item, card, list row, badge, message and dialog is a component, and so is any other group that repeats. That includes the group itself, such as the row that holds buttons. Page sections that appear once stay loose layers.
-- Put new ones in components. name: kebab-case, what designers call it. about: what it is for, one sentence. use: one to three situations where it is right. avoid: situations where something else is better, and what. variants only hold what differs from the base. parts are for text or pictures inside it that look the same every time.
+- Put new ones in components. name: kebab-case, what designers call it. about: what it is for, one sentence. use: one to three situations where it is right. avoid: situations where something else is better, and what. variants only hold what differs from the base. sizes are for buttons and fields that also come smaller or larger, and only hold px, py, gap and size (font size); name them small and large, the base is the middle one. Otherwise sizes is empty. parts are for text or pictures inside it that look the same every time.
 
 # Making it work
 The design is clickable. It has made-up content and no database, and people try it out before it is built.
@@ -133,7 +133,7 @@ export const rulePrompt = (s: Drawn) => `You look after the design system of a d
 ${language(s)}
 
 # Your answer
-- component: the one the rule is about, complete, with the rule worked into its styles. Change an existing component whenever one fits, keep everything the rule doesn't mention, and keep the names of its variants and parts. Make a new one when nothing fits, starting from the look the layers have now. A rule about the space between things belongs to the group that holds them: "buttons are 12px apart" is the gap of a button-group, not of button.
+- component: the one the rule is about, complete, with the rule worked into its styles. Change an existing component whenever one fits, keep everything the rule doesn't mention, and keep the names of its variants, sizes and parts. Make a new one when nothing fits, starting from the look the layers have now. A rule about the space between things belongs to the group that holds them: "buttons are 12px apart" is the gap of a button-group, not of button.
 - uses: every layer on every screen that is this component but isn't linked to it yet, with the use it should get. Look at all screens, not only the one the rule was written on. Leave out layers that already have it.
 - changes: only when the rule is about what is inside, such as "every card shows a date". Works like a change to a screen: layers to add or update with all their fields, and ids to remove. "after" is "keep" to leave a layer in place, "" for first, or the id of the sibling it follows. Otherwise empty.
 - rule: the rule as one clear sentence for the component's page, with the value in it.
@@ -358,8 +358,8 @@ export const BUILD_PROMPT = `You write production code for a designed product, o
 
 The design folder is the spec, and you never change it (some of these may be missing):
 - design/tokens.css: every color, size, space, corner and font. Copy it into the app and use only these variables. Each text size belongs to the font named in the comment above it. Never write a raw color or size.
-- design/components.md: every component with its variants, parts, rules and tokens. Build each one once and reuse it. Its rules hold everywhere.
-- design/screens/*.html: exactly how each screen looks. Match structure, copy, spacing and states. data-component names the component, or component/variant, or component.part. data-goto names the screen an element opens and data-note says what it does. data-does and data-when describe behavior: "set KEY VALUE", "toggle KEY" and "filter ID" change the screen, and an element with data-when only shows while that is true. data-place is where a dialog, side panel, message or menu sits. The "on" variant is for the picked item. Colors with -hover and -pressed variables are for those states.
+- design/components.md: every component with its variants, sizes, parts, rules and tokens. Build each one once and reuse it. Its rules hold everywhere.
+- design/screens/*.html: exactly how each screen looks. Match structure, copy, spacing and states. data-component names the component, or component/variant, or component.part, with @size after it when it isn't the normal size. data-goto names the screen an element opens and data-note says what it does. data-does and data-when describe behavior: "set KEY VALUE", "toggle KEY" and "filter ID" change the screen, and an element with data-when only shows while that is true. data-place is where a dialog, side panel, message or menu sits. The "on" variant is for the picked item. Colors with -hover and -pressed variables are for those states.
 - design/prototype/*.html: grey sketches of the same screens. Use them only to see how the controls behave, never for looks.
 - design/images: pictures used on the screens. Import them from there, you can't copy them.
 - design/brief.md and design/taste.md: what it does and how it should feel.

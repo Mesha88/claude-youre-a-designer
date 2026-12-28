@@ -32,6 +32,10 @@ export function sample(s: Drawn): { nodes: Node[]; components: Component[] } {
       use: ['An action next to the main one, such as Cancel.', 'With the main variant: the one thing this screen is for.'],
       avoid: [{ situation: 'It opens another page and changes nothing.', instead: 'A link' }],
       variants: [{ name: 'main', about: 'The one most important action. One per screen.', style: style({ bg: main.name, fg: onMain }) }],
+      sizes: [
+        { name: 'small', about: 'In a list or a table row.', style: style({ px: sp(12), py: sp(4), gap: sp(4), size: pickSize(s, 'label', 14).name }) },
+        { name: 'large', about: 'On its own under a big title, and on phones.', style: style({ px: sp(24), py: sp(12) }) },
+      ],
     }),
     component('button-group', 'box', 'Keeps buttons that belong together side by side.', { flow: 'wrap', gap: sp(8), align: 'center' }, { use: ['Two or three actions about the same thing.'] }),
     component('tab', 'button', 'Switches what the page shows without leaving it.', { fg: quiet, px: sp(12), py: sp(8), radius }, {

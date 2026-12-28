@@ -16,7 +16,7 @@ export function componentsText(list: Component[]) {
   const looks = (title: string, items: Look[]) => (items.length ? `\n${title}:\n${items.map((l) => `- ${l.name}: ${l.about} ${styleList(l.style).join(', ')}`).join('\n')}\n` : '')
   const lines = (title: string, items: string[]) => (items.length ? `\n${title}:\n${items.map((t) => `- ${t}`).join('\n')}\n` : '')
   return `# Components\n\nTokens are written as property:token. bg, fg and border are colors, px and py are padding.\n${list.map((c) =>
-    `\n## ${c.name}\n\n${c.about}\n\nLook (${c.kind}): ${styleList(c.style).join(', ') || 'none'}\n${looks('Variants', c.variants)}${looks('Parts', c.parts)}${
+    `\n## ${c.name}\n\n${c.about}\n\nLook (${c.kind}): ${styleList(c.style).join(', ') || 'none'}\n${looks('Variants', c.variants)}${looks('Sizes, each for every variant', c.sizes ?? [])}${looks('Parts', c.parts)}${
       lines('Rules', c.rules.map((r) => r.text))}${lines('When to use', c.use)}${lines('When not to use', c.avoid.map((a) => `${a.situation} Use instead: ${a.instead}`))}`).join('')}`
 }
 

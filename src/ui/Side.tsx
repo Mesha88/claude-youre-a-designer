@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
 import { openSite, removeSelected } from '../ai.ts'
-import { instances, litLook, lookUp } from '../core/library.ts'
+import { instances, litLook, lookUp, useOf } from '../core/library.ts'
 import { actions, condition, isOn } from '../core/play.ts'
 import { drawn } from '../core/tokens.ts'
 import { ICONS, type Node, type Style } from '../core/tree.ts'
@@ -234,7 +234,7 @@ function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names
   const found = node.use ? lookUp(system.components, node.use) : null
   // A tab that is picked shows its look for that moment, and that is the one to change.
   const on = use((s) => isOn(node, playOf(screen, s.play))), lit = litLook(found, on)
-  const shown: Style = found ? { ...node.style, ...(found.part ? found.look!.style : { ...found.component.style, ...found.look?.style, ...lit?.style }) } : node.style
+  const shown: Style = found ? { ...node.style, ...(found.part ? found.look!.style : { ...found.component.style, ...found.size?.style, ...found.look?.style, ...lit?.style }) } : node.style
   const uses = found ? project.screens.reduce((n, s) => n + instances(s.nodes, found.component.name).length, 0) : 0
   return (
     <>
@@ -247,15 +247,20 @@ function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names
           <div className="row component-box">
             <button className="component-link grow" title="Open its page in the design system" onClick={() => openComponent(found.component.name)}><Blocks /><span className="clip">{found.component.name}{found.part && `, ${found.look!.name}`}</span></button>
             {!found.part && found.component.variants.length > 0 && (
-              <select aria-label="Variant" title="Variant" value={found.look?.name ?? ''} onChange={(e) => setNode({ use: e.target.value ? `${found.component.name}/${e.target.value}` : found.component.name })}>
+              <select aria-label="Variant" title="Variant" value={found.look?.name ?? ''} onChange={(e) => setNode({ use: useOf(found.component.name, e.target.value, found.size?.name) })}>
                 <option value="">Base</option>{found.component.variants.map((v) => <option key={v.name}>{v.name}</option>)}
+              </select>
+            )}
+            {!found.part && !!found.component.sizes?.length && (
+              <select aria-label="Size" title="Size" value={found.size?.name ?? ''} onChange={(e) => setNode({ use: useOf(found.component.name, found.look?.name, e.target.value) })}>
+                <option value="">medium</option>{found.component.sizes.map((v) => <option key={v.name}>{v.name}</option>)}
               </select>
             )}
           </div>
         ) : node.parent !== '' && <button className="ghost" title="Layers that look exactly like this one join it" onClick={() => makeComponent(node)}><Blocks /> Make it a component</button>}
         {uses > 1 && <p className="hint">Changes the look of all {uses}.</p>}
       </section>
-      <StyleFields kind={found && !found.part ? found.component.kind : node.kind} style={shown} system={system} over={found && !found.part ? { ...found.look?.style, ...lit?.style } : undefined} onChange={(style) => restyleLayer(screen.id, node, style, on)} />
+      <StyleFields kind={found && !found.part ? found.component.kind : node.kind} style={shown} system={system} over={found && !found.part ? { ...found.size?.style, ...found.look?.style, ...lit?.style } : undefined} onChange={(style) => restyleLayer(screen.id, node, style, on)} />
       <section>
         <h2>Content</h2>
         {(node.text || ['text', 'button', 'input'].includes(node.kind)) && <textarea rows={2} aria-label="Text" placeholder="Text" value={node.text} onChange={(e) => setNode({ text: e.target.value }, 'text')} />}

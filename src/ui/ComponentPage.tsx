@@ -9,7 +9,7 @@ import { interactive, readable, type Node, type Prop, type Style } from '../core
 import { editComponent, removeComponent, renameComponent } from '../library.ts'
 import { go, newId, set, use, type Screen } from '../store.ts'
 import { Field, Row } from './controls.tsx'
-import { NeedsAi, useReady } from './parts.tsx'
+import { NeedsAi, freeName, useReady } from './parts.tsx'
 import { LABEL, SETS, StyleFields, valueOf } from './StyleFields.tsx'
 import { Tree } from './Tree.tsx'
 
@@ -202,7 +202,7 @@ function Specs({ c, system }: Props) {
       ) : <p className="hint">Nothing set, so it takes the look of what is around it.</p>}
     </section>
   )
-  return <>{table('Base', c.style)}{c.variants.map((v) => table(`${title(v.name)}, only what differs`, v.style))}{c.parts.map((p) => table(`${title(p.name)} (part)`, p.style))}</>
+  return <>{table('Base', c.style)}{c.variants.map((v) => table(`${title(v.name)}, only what differs`, v.style))}{c.sizes?.map((v) => table(`${title(v.name)} size, only what differs`, v.style))}{c.parts.map((p) => table(`${title(p.name)} (part)`, p.style))}</>
 }
 
 function Rules({ c, designs }: Props) {
@@ -316,17 +316,16 @@ function Accessibility({ c, system, designs }: Props) {
 export function ComponentEditor({ name, system }: { name: string; system: System }) {
   const c = system.components.find((x) => x.name === name)!
   const [which, setWhich] = useState('')
-  const [group, item] = which.split('.') as ['variants' | 'parts', string?]
-  const look = item ? c[group].find((l) => l.name === item) : undefined
+  const [group, item] = which.split('.') as ['variants' | 'sizes' | 'parts', string?]
+  const list = c[group] ?? [], look = item ? list.find((l) => l.name === item) : undefined
   const look2 = useMemo(() => drawn(system), [system])
-  const save = (style: Style) => editComponent(name, look ? { [group]: c[group].map((l) => (l === look ? { ...l, style } : l)) } : { style })
-  const patchLook = (change: Partial<Look>, tag = '') => editComponent(name, { [group]: c[group].map((l) => (l === look ? { ...l, ...change } : l)) }, tag)
-  const addVariant = () => {
-    let n = 2
-    while (c.variants.some((v) => v.name === `variant-${n}`)) n++
-    editComponent(name, { variants: [...c.variants, { name: `variant-${n}`, about: '', style: {} }] })
-    setWhich(`variants.variant-${n}`)
+  const save = (style: Style) => editComponent(name, look ? { [group]: list.map((l) => (l === look ? { ...l, style } : l)) } : { style })
+  const patchLook = (change: Partial<Look>, tag = '') => editComponent(name, { [group]: list.map((l) => (l === look ? { ...l, ...change } : l)) }, tag)
+  const add = (to: 'variants' | 'sizes', name: string) => {
+    editComponent(c.name, { [to]: [...(c[to] ?? []), { name, about: '', style: {} }] })
+    setWhich(`${to}.${name}`)
   }
+  const more = ['small', 'large', 'x-large'].find((s) => !c.sizes?.some((v) => v.name === s))
   return (
     <>
       <section>
@@ -340,11 +339,13 @@ export function ComponentEditor({ name, system }: { name: string; system: System
           <select aria-label="Part to change" value={look ? which : ''} onChange={(e) => setWhich(e.target.value)}>
             <option value="">Base</option>
             {c.variants.map((v) => <option key={v.name} value={`variants.${v.name}`}>Variant: {v.name}</option>)}
+            {c.sizes?.map((v) => <option key={v.name} value={`sizes.${v.name}`}>Size: {v.name}</option>)}
             {c.parts.map((p) => <option key={p.name} value={`parts.${p.name}`}>Part: {p.name}</option>)}
           </select>
         </Row>
         {look && <textarea rows={2} aria-label="What this one is for" placeholder="When is this one right?" value={look.about} onChange={(e) => patchLook({ about: e.target.value }, `about-${which}`)} />}
-        <button className="wide" onClick={addVariant}><Plus /> Add a variant</button>
+        <button className="wide" onClick={() => add('variants', freeName(c.variants, 'variant-'))}><Plus /> Add a variant</button>
+        {more && ['button', 'input'].includes(c.kind) && <button className="wide" onClick={() => add('sizes', more)}><Plus /> Add a size</button>}
         <p className="hint">Changes show up on every screen right away.</p>
       </section>
       <StyleFields kind={group === 'parts' && look ? 'box' : c.kind} style={look?.style ?? c.style} system={look2} over={group === 'variants' && look ? 'all' : undefined} onChange={save} />

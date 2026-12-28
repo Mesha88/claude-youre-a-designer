@@ -12,7 +12,7 @@ import {
   JOBS, PRESETS, RATIO_NAMES, SCALE_NAMES, THREADS, addFont, allWeights, applyPreset, buildType, closestScale, countPerFont, isPreset, limitOf, linePx, madeBy, makeSizes, removeFont, setFont,
   setsFor, sizesOf, textStep, typeScale, withMax,
 } from './fonts.ts'
-import { addComponents, componentFrom, detach, exampleOf, flat, resolve, restyle, twins, type Component } from './library.ts'
+import { addComponents, componentFrom, detach, exampleOf, flat, lookUp, resolve, restyle, twins, type Component } from './library.ts'
 import { act, isOn, reveal, shown, start } from './play.ts'
 import type { Direction } from './protocol.ts'
 import { COLOR_JOBS, PER_CATEGORY, accept, behind, byCategory, colorsOf, countOf, makeReadable, missingJobs, nameFor, ownRole, proposalProblems, reviewRoles, standard, suggest, withPalette, withShades, withStates } from './roles.ts'
@@ -287,8 +287,8 @@ test('a component always wins, and changing it changes every layer that uses it'
 })
 
 test('every component has an example that is a whole screen of its own', () => {
-  for (const screens of [[], [SAMPLE]]) for (const c of S.components) for (const v of ['', ...c.variants.map((x) => x.name)]) {
-    assert.deepEqual(check(exampleOf(c, screens, v), flat(S)).filter((i) => i.hard), [], `${c.name} ${v}`)
+  for (const screens of [[], [SAMPLE]]) for (const c of S.components) for (const v of ['', ...c.variants.map((x) => x.name)]) for (const size of ['', ...(c.sizes ?? []).map((x) => x.name)]) {
+    assert.deepEqual(check(exampleOf(c, screens, v, '', size), flat(S)).filter((i) => i.hard), [], `${c.name} ${v} ${size}`)
   }
 })
 
@@ -297,7 +297,7 @@ test('a rule changes the component, links loose layers, and shows up on its page
   const screens = [{ name: 'Trips', nodes: loose }, { name: 'Saved', nodes: SAMPLE.nodes }]
   const answer: RuleAnswer = {
     summary: 'Buttons are 12px apart.', rule: 'Buttons next to each other are 12px apart.', changes: [],
-    component: { name: 'button-group', about: 'Buttons side by side', use: [], avoid: [], kind: 'box', style: ['flow:row', 'gap:s3', 'align:center'], variants: [], parts: [] },
+    component: { name: 'button-group', about: 'Buttons side by side', use: [], avoid: [], kind: 'box', style: ['flow:row', 'gap:s3', 'align:center'], variants: [], sizes: [], parts: [] },
     uses: [{ screen: 'Trips', layer: 'trip-2-actions', use: 'button-group' }],
   }
   const done = applyRule(SYSTEM, screens, answer)
@@ -373,6 +373,13 @@ test('changing how a layer looks changes its component, but not where one layer 
   assert.deepEqual([picked.style, picked.variants[0]!.style], [base, { bg: 'bg-dark' }], 'a picked tab changes its look for that moment, not the other tabs')
   const plain = restyle([{ ...tab, variants: [{ ...tab.variants[0]!, style: {} }] }], layer('card', {}), { bg: 'bg-dark', radius: 'md' }, true).components[0]!
   assert.deepEqual([plain.style, plain.variants[0]!.style], [base, { bg: 'bg-dark' }], 'also when it had no color of its own yet')
+  const button: Component = { ...card, variants: [{ name: 'main', about: '', style: { bg: 'bg-brand' } }], sizes: [{ name: 'large', about: '', style: { px: 's6' } }] }
+  assert.deepEqual(resolve([layer('card/main@large', { px: 's1' })], { components: [button] })[0]!.style, { radius: 'md', bg: 'bg-brand', px: 's6' }, 'a size and a variant go together')
+  const larger = restyle([button], layer('card/main@large', {}), { bg: 'bg-brand', radius: 'lg', px: 's8' }).components[0]!
+  assert.deepEqual([larger.style, larger.sizes![0]!.style], [{ bg: 'bg-card', radius: 'lg' }, { px: 's8' }], 'what the size sets changes on the size')
+  const text = restyle([button], layer('card/main@large', {}), { bg: 'bg-brand', radius: 'md', px: 's6', size: 'lg' }).components[0]!
+  assert.deepEqual([text.style, text.sizes![0]!.style], [base, { px: 's6', size: 'lg' }], 'and so does what a size is there for')
+  assert.deepEqual(['card@huge', 'card.title@large', 'card/none@large'].map((use) => lookUp([button], use)), [null, null, null])
   assert.deepEqual(restyle([card], layer('', { bg: 'bg-card' }), { bg: 'bg-dark' }), { style: { bg: 'bg-dark' }, components: [card] })
 })
 

@@ -12,6 +12,8 @@ export interface Component {
   style: Style
   /** A variant called "on" is worn by itself while the layer is switched on. */
   variants: Look[]
+  /** What it changes in another size. Every variant comes in all of them. */
+  sizes?: Look[]
   /** Layers inside it that also look the same everywhere, such as a card's title. */
   parts: Look[]
   /** What the person decided, in their own words. */
@@ -22,25 +24,27 @@ type Has = { components: Component[] }
 
 export const NAME = /^[a-z][a-z0-9-]{0,39}$/
 
-/** What a layer points at: "button", "button/main" for a variant, "card.title" for a part. */
-export function lookUp(components: Component[], use: string): { component: Component; look: Look | null; part: boolean } | null {
-  const [, name, mark, rest] = use.match(/^([^/.]+)(?:([/.])(.+))?$/) ?? []
+/** What a layer points at: "button", "button/main" for a variant, "button/main@large" for a size, "card.title" for a part. */
+export function lookUp(components: Component[], use: string): { component: Component; look: Look | null; size: Look | null; part: boolean } | null {
+  const [, name, mark, rest, big] = use.match(/^([^/.@]+)(?:([/.])([^@]+))?(?:@(.+))?$/) ?? []
   const component = components.find((c) => c.name === name)
   if (!component) return null
-  if (!mark) return { component, look: null, part: false }
-  const look = component[mark === '.' ? 'parts' : 'variants'].find((l) => l.name === rest)
-  return look ? { component, look, part: mark === '.' } : null
+  const part = mark === '.'
+  const size = big ? component.sizes?.find((l) => l.name === big) : null
+  const look = mark ? component[part ? 'parts' : 'variants'].find((l) => l.name === rest) : null
+  return size === undefined || look === undefined || (part && size) ? null : { component, look, size, part }
 }
+export const useOf = (name: string, variant = '', size = '') => `${name}${variant && `/${variant}`}${size && `@${size}`}`
 
 /** Layers with the look of their component. The component always wins, so no layer can drift away from it. */
 export function resolve(nodes: Node[], s: Has, isOn?: (n: Node) => boolean): Node[] {
   return nodes.map((n) => {
     const found = n.use && lookUp(s.components, n.use)
     if (!found) return n
-    const { component: c, look, part } = found
+    const { component: c, look, size, part } = found
     if (part) return { ...n, style: { ...n.style, ...look!.style } }
     const on = isOn?.(n) ? c.variants.find((v) => v.name === 'on')?.style : undefined
-    return { ...n, kind: c.kind, style: { ...n.style, ...c.style, ...look?.style, ...on } }
+    return { ...n, kind: c.kind, style: { ...n.style, ...c.style, ...size?.style, ...look?.style, ...on } }
   })
 }
 
@@ -48,6 +52,8 @@ export function resolve(nodes: Node[], s: Has, isOn?: (n: Node) => boolean): Nod
 const OWN: Prop[] = ['w', 'h', 'place']
 /** What a variant is there for, so it is never changed on the base from there. */
 const COLORS: Prop[] = ['bg', 'fg', 'border']
+/** The same for a size. */
+const SIZED: Prop[] = ['px', 'py', 'gap', 'size']
 
 /** The look a component has only while it is switched on. */
 export const litLook = (found: ReturnType<typeof lookUp>, on: boolean) => (on && found && !found.part ? found.component.variants.find((v) => v.name === 'on') : undefined)
@@ -56,24 +62,24 @@ export const litLook = (found: ReturnType<typeof lookUp>, on: boolean) => (on &&
 export function restyle(components: Component[], node: Node, next: Style, on = false): { style: Style; components: Component[] } {
   const found = node.use ? lookUp(components, node.use) : null
   if (!found) return { style: next, components }
-  const { component: c, look, part } = found
-  const [base, own, mine] = [{ ...c.style }, { ...look?.style }, { ...node.style }]
+  const { component: c, look, size, part } = found
+  const [base, own, big, mine] = [{ ...c.style }, { ...look?.style }, { ...size?.style }, { ...node.style }]
   const light = litLook(found, on), lit = { ...light?.style }
-  const fixed: Style = part ? own : { ...base, ...own, ...lit }
+  const fixed: Style = part ? own : { ...base, ...big, ...own, ...lit }
   const shown: Style = { ...mine, ...fixed }
   for (const k of Object.keys({ ...shown, ...next }) as Prop[]) {
     if (next[k] === shown[k]) continue
-    const at = OWN.includes(k) && !(k in fixed) ? mine : k in lit || (light && COLORS.includes(k)) ? lit : part || k in own || (look && COLORS.includes(k)) ? own : base
+    const at = OWN.includes(k) && !(k in fixed) ? mine : k in lit || (light && COLORS.includes(k)) ? lit : part || k in own || (look && COLORS.includes(k)) ? own : k in big || (size && SIZED.includes(k)) ? big : base
     // An old value on the layer itself would show up again as soon as the component has none.
     delete mine[k]
     if (next[k]) at[k] = next[k]
     else delete at[k]
   }
-  const put = (list: Look[]) => list.map((l) => (l === light ? { ...l, style: lit } : l === look ? { ...l, style: own } : l))
-  return { style: mine, components: components.map((x) => (x !== c ? x : { ...c, style: base, variants: put(c.variants), parts: put(c.parts) })) }
+  const put = (list: Look[]) => list.map((l) => (l === light ? { ...l, style: lit } : l === look ? { ...l, style: own } : l === size ? { ...l, style: big } : l))
+  return { style: mine, components: components.map((x) => (x !== c ? x : { ...c, style: base, variants: put(c.variants), ...(c.sizes && { sizes: put(c.sizes) }), parts: put(c.parts) })) }
 }
 
-export const nameOf = (use: string) => use.split(/[/.]/)[0]
+export const nameOf = (use: string) => use.split(/[/.@]/)[0]
 /** Layers that are this component, leaving out the parts inside it. */
 export const instances = (nodes: Node[], name: string) => nodes.filter((n) => nameOf(n.use) === name && !n.use.includes('.'))
 
@@ -94,11 +100,11 @@ export const addComponents = <S extends Has>(s: S, added: Component[]): S => {
 
 export function componentProblems(list: Component[]): string[] {
   return list.flatMap((c) => {
-    const names = [c.name, ...c.variants.map((v) => v.name), ...c.parts.map((p) => p.name)]
-    const twice = [c.variants, c.parts].some((l) => new Set(l.map((x) => x.name)).size < l.length)
+    const names = [c, ...c.variants, ...(c.sizes ?? []), ...c.parts].map((x) => x.name)
+    const twice = [c.variants, c.sizes ?? [], c.parts].some((l) => new Set(l.map((x) => x.name)).size < l.length)
     return [
       ...names.filter((n) => !NAME.test(n)).map((n) => `"${n}" in the component "${c.name}" is not a short kebab-case name.`),
-      ...(twice ? [`The component "${c.name}" has two variants or parts with one name.`] : []),
+      ...(twice ? [`The component "${c.name}" has two variants, sizes or parts with one name.`] : []),
     ]
   })
 }
@@ -133,8 +139,8 @@ export const flat = <S extends Has>(s: S): S => ({
 })
 
 /** One real example with everything inside it, taken from the screens. Made up when no screen uses it yet. */
-export function exampleOf(c: Component, screens: { nodes: Node[] }[], variant = '', text = ''): Node[] {
-  const use = variant ? `${c.name}/${variant}` : c.name
+export function exampleOf(c: Component, screens: { nodes: Node[] }[], variant = '', text = '', size = ''): Node[] {
+  const use = useOf(c.name, variant, size)
   for (const { nodes } of screens) {
     const own = instances(nodes, c.name)
     const first = own.find((n) => n.use === use) ?? own[0]
