@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Group, Hand, ImagePlus, Link, Maximize, MousePointer2, Pointer, Square, SquareDashed, X } from 'lucide-react'
 import { addImages, addSites, linksIn } from '../ai.ts'
-import { aside, say, set, use, type Tool } from '../store.ts'
+import { aside, inPrototype, say, set, use, type Tool } from '../store.ts'
 import { centre, fit, showAll, showGroups, zoomBy } from './Canvas.tsx'
 
 const TOOLS: [Tool, string, string, typeof Square][] = [['select', 'Select', 'V', MousePointer2], ['mark', 'Comment', 'M', SquareDashed], ['try', 'Try it', 'T', Pointer], ['pan', 'Move around', 'H', Hand]]
@@ -10,11 +10,11 @@ export function Toolbar() {
   const tool = use((s) => s.tool)
   const zoom = use((s) => s.view.z)
   const step = use((s) => s.step)
-  const outline = use((s) => s.outline)
+  const outline = use((s) => s.outline), proto = use(inPrototype)
   const file = useRef<HTMLInputElement>(null)
   return (
     <div className="toolbar" data-ui>
-      {TOOLS.filter(([id]) => id !== 'try' || step !== 'mood').map(([id, name, key, Icon]) => (
+      {TOOLS.filter(([id]) => id !== 'try' || proto || step === 'design').map(([id, name, key, Icon]) => (
         <button key={id} className={id === 'pan' ? 'icon extra' : 'icon'} aria-pressed={tool === id} aria-label={name} title={`${name} (${key})`} onClick={() => set({ tool: id })}><Icon /></button>
       ))}
       {step !== 'mood' && <button className="icon extra" aria-label="Show groups" aria-pressed={outline} title="Show the edges of every group and layer (G)" onClick={showGroups}><Group /></button>}

@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { deviceHeight } from '../ai.ts'
 import type { System } from '../core/tokens.ts'
 import { wirePage } from '../core/wire.ts'
-import { get, move, say, set, type Rect } from '../store.ts'
+import { get, inPrototype, move, say, set, type Rect } from '../store.ts'
 
 /** Drawn over everything on the canvas: the edges of each group. --z keeps them one pixel wide at any zoom.
     A filter makes body the frame for what is fixed, so it has to be as high as the window. */
@@ -120,7 +120,7 @@ export function WirePlayer({ html, system, open, close, hear: more }: { html: st
 
 /** A click on a part that opens another page. A page that goes on by itself only does so while nothing on it is picked. */
 function follow(name: string, byHand: boolean) {
-  if (get().step !== 'plan' || (!byHand && get().sel)) return
+  if (!inPrototype(get()) || (!byHand && get().sel)) return
   const { project, target, run } = get()
   const next = project.screens.find((s) => s.stage === 'wire' && s.name === name)
   if (!next) return say(`There is no page called ${name} yet.`, true)

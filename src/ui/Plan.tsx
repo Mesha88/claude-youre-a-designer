@@ -1,8 +1,8 @@
-// The planning step. The prototype runs right on the canvas, for the whole app or for one feature.
+// The planning step. The prototype runs right on the canvas, for the whole app or for one feature, and the same pages can be seen as a flow.
 import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowLeft, ArrowUp, File, Plus, RotateCcw, Route, Trash2, X } from 'lucide-react'
 import { placeFeature, placePage } from '../features.ts'
-import { edit, homeTool, move, pagesOf, newId, set, use, type Feature, type Screen } from '../store.ts'
+import { edit, homeTool, inPrototype, move, pagesOf, newId, set, use, type Feature, type Screen, type State } from '../store.ts'
 import { Canvas } from './Canvas.tsx'
 import { Dock, Toolbar } from './Composer.tsx'
 import { Field } from './controls.tsx'
@@ -13,7 +13,7 @@ const change = (id: string, patch: (f: Feature) => Partial<Feature>, tag = '') =
   edit((p) => ({ ...p, features: p.features.map((f) => (f.id === id ? { ...f, ...patch(f) } : f)) }), tag)
 
 const openPage = (id: string) => {
-  set({ feature: '' })
+  set({ feature: '', tab: 'prototype' })
   move(id, [])
   set({ tool: homeTool() })
 }
@@ -32,8 +32,11 @@ export function PlanStep() {
   const { project, target, open, run } = { project: use((s) => s.project), target: use((s) => s.target), open: use((s) => s.feature), run: use((s) => s.run) }
   const feature = project.features.find((f) => f.id === open)
   const wires = pagesOf(project, 'plan')
-  const page = wires.find((s) => s.id === target)
-  const drawing = use((s) => !!s.job?.draft)
+  const drawing = use((s) => !!s.job?.draft), proto = use(inPrototype), tab = use((s) => s.tab)
+  // The flow only shows the pages of its feature, so no other page can be the open one there.
+  const page = wires.find((s) => s.id === target && !(tab === 'flow' && feature && !feature.pages.includes(s.id)))
+  // A page that was deleted on the way can't be gone back to.
+  const way = run.trail.filter((id) => wires.some((s) => s.id === id))
   // An undo can take away the feature that is open, or the page the prototype is on.
   const gone = !feature && !!open
   useEffect(() => { if (gone) openPage(page?.id ?? wires[0]?.id ?? '') }, [gone])
@@ -52,11 +55,12 @@ export function PlanStep() {
         <Next><NextStep to="brief" why={wires.length ? '' : 'Draw a page first'} /></Next>
       </nav>
       <div className="feature" data-way={run.way}>
-        {page && <RunBar feature={feature} wires={wires} screen={page} trail={run.trail} />}
+        <PlanHead first={feature?.pages[0] ?? wires[0]?.id} way={page ? way : []} open={!!page} />
+        {proto && feature && page && <Steps feature={feature} wires={wires} screen={page} way={way} />}
         <Canvas>
           <Toolbar />
           <Dock />
-          {!page && !drawing && <div className="canvas-empty"><h1>{feature?.name ?? 'New page'}</h1></div>}
+          {(proto ? !page && !drawing : feature ? !feature.pages.length : !wires.length) && <div className="canvas-empty"><h1>{feature?.name ?? 'New page'}</h1></div>}
         </Canvas>
       </div>
       <Inspector top={feature && <FeatureEditor feature={feature} wires={wires} target={target} />} />
@@ -64,19 +68,38 @@ export function PlanStep() {
   )
 }
 
-/** The way through the prototype. In a feature it shows every page of it. */
-function RunBar({ feature, wires, screen, trail }: { feature?: Feature; wires: Screen[]; screen: Screen; trail: string[] }) {
-  // A page that was deleted on the way can't be gone back to.
-  const way = trail.filter((id) => wires.some((s) => s.id === id))
-  const pages = feature?.pages.flatMap((id) => wires.find((w) => w.id === id) ?? []) ?? []
-  const at = pages.indexOf(screen), first = pages[0] ?? wires[0]!
+/** What the plan shows, with the way back through the prototype beside it. */
+function PlanHead({ first, way, open }: { first?: string; way: string[]; open: boolean }) {
+  const tab = use((s) => s.tab), proto = tab === 'prototype'
+  const show = (tab: State['tab']) => {
+    set({ tab, sel: null })
+    set({ tool: homeTool() })
+  }
+  return (
+    <div className="plan-head">
+      <div className="tabs" role="tablist" aria-label="What to show">
+        <button role="tab" aria-selected={proto} onClick={() => show('prototype')}>Prototype</button>
+        <button role="tab" aria-selected={!proto} onClick={() => show('flow')}>Flow</button>
+      </div>
+      {proto && open && (
+        <div className="row">
+          <button className="icon" aria-label="Back" title="Back to the page before" disabled={!way.length} onClick={() => move(way.at(-1)!, way.slice(0, -1), 'back')}><ArrowLeft /></button>
+          <button className="icon" aria-label="Start over" title="Start over" onClick={() => move(first!, [], 'back')}><RotateCcw /></button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The way through a feature, over its prototype. */
+function Steps({ feature, wires, screen, way }: { feature: Feature; wires: Screen[]; screen: Screen; way: string[] }) {
+  const pages = feature.pages.flatMap((id) => wires.find((w) => w.id === id) ?? [])
+  const at = pages.indexOf(screen)
   const steps = useRef<HTMLOListElement>(null)
-  useEffect(() => { steps.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [at, feature?.id])
+  useEffect(() => { steps.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [at, feature.id])
   return (
     <div className="run-bar">
-      <button className="icon" aria-label="Back" title="Back to the page before" disabled={!way.length} onClick={() => move(way.at(-1)!, way.slice(0, -1), 'back')}><ArrowLeft /></button>
-      <button className="icon" aria-label="Start over" title="Start over" onClick={() => move(first.id, [], 'back')}><RotateCcw /></button>
-      {!feature ? null : at < 0 ? <button onClick={() => change(feature.id, (f) => ({ pages: [...f.pages, screen.id] }))}><Plus /> <span className="clip">Add {screen.name} to this feature</span></button>
+      {at < 0 ? <button onClick={() => change(feature.id, (f) => ({ pages: [...f.pages, screen.id] }))}><Plus /> <span className="clip">Add {screen.name} to this feature</span></button>
         : <ol ref={steps}>{pages.map((s, i) => <li key={s.id}><button aria-current={i === at ? 'step' : undefined} data-done={i < at} onClick={() => i !== at && move(s.id, [...way, screen.id], i < at ? 'back' : 'on')}><b>{i + 1}</b><span className="clip">{s.name}</span></button></li>)}</ol>}
     </div>
   )

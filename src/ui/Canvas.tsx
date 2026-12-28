@@ -8,8 +8,9 @@ import { topmost } from '../core/tree.ts'
 import { outer, shownAs } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, step as walk } from '../layers.ts'
 import { writeRule } from '../library.ts'
-import { edit, editMark, get, homeTool, onCanvas, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
+import { edit, editMark, get, homeTool, inPrototype, onCanvas, openMark, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
 import { NeedsAi, useReady } from './parts.tsx'
+import { Arrows } from './Flow.tsx'
 import { Tree } from './Tree.tsx'
 import { WireFrame, WireRun } from './Wire.tsx'
 
@@ -27,7 +28,7 @@ export function zoomBy(factor: number, at?: { x: number; y: number }) {
 /** Fits one item, or everything, below the toolbar. */
 export function fit(id?: string) {
   const canvas = document.querySelector('.canvas')
-  const items = [...document.querySelectorAll<HTMLElement>(id ? `[data-item="${id}"]` : '[data-item], .shot-soon')]
+  const items = [...document.querySelectorAll<HTMLElement>(id ? `[data-item="${id}"]` : '[data-item], .shot-soon, .flow-end')]
   if (!canvas || !items.length) return
   const box = canvas.getBoundingClientRect()
   const { view } = get()
@@ -52,8 +53,8 @@ export const showAll = () => setTimeout(() => fit())
 
 // ---------- finding layers ----------
 
-const pageIn = (item: Element) => item.querySelector('iframe')?.contentDocument ?? null
-const plain = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height })
+export const pageIn = (item: Element) => item.querySelector('iframe')?.contentDocument ?? null
+export const plain = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height })
 
 /** From the window to the item's own coordinates. */
 const local = (r: Rect, item: Element): Rect => {
@@ -63,7 +64,7 @@ const local = (r: Rect, item: Element): Rect => {
 }
 
 /** Every layer of a drawn screen with its place. Prototypes are pages of their own, so theirs come from inside the frame. */
-function boxes(item: HTMLElement): { id: string; r: Rect }[] {
+export function boxes(item: HTMLElement): { id: string; r: Rect }[] {
   const page = pageIn(item)
   // A form called querySelectorAll would hide the page's own.
   if (page) return [...Document.prototype.querySelectorAll.call(page, 'body [id]')].map((el) => ({ id: el.id, r: plain(el.getBoundingClientRect()) }))
@@ -107,8 +108,12 @@ export function Canvas({ children }: { children: ReactNode }) {
   const [space, setSpace] = useState(false)
   const [draft, setDraft] = useState<{ item: string; rect: Rect } | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
-  const { refs, screens, sites, marks } = onCanvas(project, step)
-  const plan = step === 'plan', run = use((s) => s.run.n)
+  const [target, tab, feature] = [use((s) => s.target), use((s) => s.tab), use((s) => s.feature)]
+  const { refs, screens, sites, marks } = useMemo(() => onCanvas(project, step), [project, step, target, tab, feature])
+  const plan = step === 'plan', flow = plan && tab === 'flow', run = use((s) => (s.tab === 'flow' ? 0 : s.run.n))
+  // The arrows of a flow follow whatever its pages show.
+  const [drawnAt, setDrawnAt] = useState(0)
+  const redrawn = useCallback(() => setDrawnAt((n) => n + 1), [])
   const drafting = job?.draft?.from
 
   // Each step, and each page of the plan, starts with everything in view.
@@ -116,7 +121,7 @@ export function Canvas({ children }: { children: ReactNode }) {
     fit()
     // A drawn page only has its full height once its frame has loaded.
     el.current!.querySelectorAll('iframe.wire').forEach((f) => f.addEventListener('load', () => setTimeout(fit, 50), { once: true }))
-  }, [step, plan && `${screens[0]?.id} ${screens[0]?.width} ${run}`])
+  }, [step, plan && (flow ? `flow ${feature}` : `${screens[0]?.id} ${screens[0]?.width} ${run}`)])
   // Bring a new page into view while it is being drawn. If nothing comes of it, show what is there.
   const drawing = job?.draft ? job.started : 0
   useEffect(() => {
@@ -157,7 +162,7 @@ export function Canvas({ children }: { children: ReactNode }) {
       if (key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setSpace(true) }
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) walk(e.shiftKey ? 'out' : 'in')
       if (key === 'v') set({ tool: 'select' })
-      if (key === 't' && get().step !== 'mood') set({ tool: 'try' })
+      if (key === 't' && (get().step === 'design' || inPrototype(get()))) set({ tool: 'try' })
       if (key === 'g' && get().step !== 'mood') showGroups()
       if (key === 'm') set({ tool: 'mark' })
       if (key === 'h') set({ tool: 'pan' })
@@ -269,7 +274,7 @@ export function Canvas({ children }: { children: ReactNode }) {
       if (node && pathTo(layersOf(screen), node).length > (screen.stage === 'styled' ? 1 : 0)) pick(screen, node)
       else set({ sel: { type: 'screen', id }, target: id })
     }
-    // The plan shows one page at a time, so dragging it moves the view.
+    // The plan puts its pages in place itself, so dragging one moves the view.
     if (plan) return pan(e, click)
     track(e, (dx, dy) => {
       const { z } = get().view
@@ -311,8 +316,9 @@ export function Canvas({ children }: { children: ReactNode }) {
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--z': view.z } as CSSProperties}>
         {sites.map((s) => <SiteItem key={s.id} site={s} />)}
         {refs.map((r) => <RefItem key={r.id} item={r} marks={overlays(r.id)} draft={draft?.item === r.id ? draft.rect : null} />)}
-        {screens.map((s) => s.id !== drafting && <ScreenItem key={plan ? `${s.id} ${run}` : s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} />)}
-        {job?.draft && (
+        {screens.map((s) => s.id !== drafting && <ScreenItem key={plan ? `${s.id} ${run}` : s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} moved={flow ? redrawn : undefined} />)}
+        {flow && <Arrows screens={screens} drawn={drawnAt} />}
+        {job?.draft && !flow && (
           <div className="item" style={{ translate: `${job.draft.x}px ${job.draft.y}px`, width: job.draft.width }}>
             <div className="item-label"><span>{job.draft.name}</span></div>
             <div className="frame working" data-item="draft" style={{ minHeight: deviceHeight(job.draft.width) }}>
@@ -350,7 +356,7 @@ const around = (ref: Ref, p: Rect): Rect => {
 
 const isSel = (sel: Selection, type: string, id: string) => sel?.type === type && sel.id === id
 
-const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draft, hover }: { screen: Screen; project: Project; busy: boolean; marks: Mark[]; draft: Rect | null; hover: Hover | null }) {
+const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draft, hover, moved }: { screen: Screen; project: Project; busy: boolean; marks: Mark[]; draft: Rect | null; hover: Hover | null; /** Called when its parts may have moved. */ moved?: () => void }) {
   const { sel, target, tool, outline, zoom, plays } = { sel: use((s) => s.sel), target: use((s) => s.target), tool: use((s) => s.tool), outline: use((s) => s.outline), zoom: use((s) => s.view.z), plays: use((s) => s.play) }
   const wire = screen.stage === 'wire'
   const live = use((s) => (s.job?.target === screen.id ? s.job.live : null))
@@ -365,13 +371,13 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
   const play = playOf(screen, plays)
   const trying = tool === 'try' && !wire
   // In the plan the page runs on top of its drawing. The drawing follows, so a comment sits on what was open at that moment.
-  const running = use((s) => s.step === 'plan') && wire && !busy
+  const plan = use((s) => s.step === 'plan'), running = plan && wire && !busy
   // Writing down what a part does changes nothing on the page, so it goes on running.
   const runs = useMemo(() => screen.html.replace(/ data-note="[^"]*"/g, ''), [screen.html])
   const [now, setNow] = useState({ of: '', html: '' })
   const shows = useCallback((html: string) => setNow({ of: runs, html: shownAs(html, runs) }), [runs])
   const [spots, setSpots] = useState<{ id: string; r: Rect }[]>([])
-  const measure = useCallback(() => setSpots(boxes(frame.current!)), [])
+  const measure = useCallback(() => { setSpots(boxes(frame.current!)); moved?.() }, [moved])
   const placed = marks.map((m) => { const spot = m.whole && spots.find((b) => b.id === m.nodes[0])?.r; return spot && spot.w ? { ...m, rect: spot } : m })
   return (
     <div className="item" style={{ translate: `${screen.x}px ${screen.y}px`, width: screen.width }}>
@@ -397,7 +403,7 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
         {running && <WireRun html={runs} system={project.system} shows={shows} />}
         {hover && hover.id !== node && <div className="hovered" style={at(hover.rect)}><span>{hover.name}</span></div>}
         {touched && <div className="touched" style={at(touched)}><span>AI</span></div>}
-        {!live && <Marks marks={placed} draft={draft} role={target === screen.id ? 'change' : 'take'} />}
+        {!live && <Marks marks={placed} draft={draft} role={plan || target === screen.id ? 'change' : 'take'} />}
       </div>
       {node && !wire && <style>{`[data-item="${screen.id}"] [data-node="${CSS.escape(node)}"]{outline:calc(0.125rem/var(--z)) solid var(--accent) !important;outline-offset:calc(-0.0625rem/var(--z))}`}</style>}
     </div>
@@ -445,7 +451,7 @@ function Marks({ marks, draft, role }: { marks: Mark[]; draft: Rect | null; role
       {draft && <div className="mark" data-role={role} style={at(draft)} />}
       {marks.map((m) => (
         <div key={m.id} className="mark" data-role={m.scope === 'rule' ? 'rule' : role} style={at(m.rect)}>
-          <button data-ui className="mark-tag" onClick={() => set({ sel: { type: 'mark', id: m.id } })} title={m.note || (role === 'change' ? 'Change this' : 'Take this')}>{m.label}</button>
+          <button data-ui className="mark-tag" onClick={() => openMark(m.id, m.item)} title={m.note || (role === 'change' ? 'Change this' : 'Take this')}>{m.label}</button>
           {isSel(sel, 'mark', m.id) && <MarkNote mark={m} role={role} />}
         </div>
       ))}

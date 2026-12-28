@@ -8,7 +8,7 @@ import { ICONS, type Node, type Style } from '../core/tree.ts'
 import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
 import { makeComponent, openComponent, restyleLayer } from '../library.ts'
-import { aside, edit, editNode, editScreen, get, onCanvas, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
+import { aside, edit, editNode, editScreen, get, onCanvas, openMark, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
 import { Assistant } from './Assistant.tsx'
 import { fit, markLayer } from './Canvas.tsx'
 import { Field, Row } from './controls.tsx'
@@ -20,6 +20,7 @@ const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, '
 export function Marks() {
   const project = use((s) => s.project)
   const { sel, step, target } = { sel: use((s) => s.sel), step: use((s) => s.step), target: use((s) => s.target) }
+  use((s) => s.feature + s.tab)
   const { marks } = onCanvas(project, step), mood = step === 'mood'
   if (!marks.length && !mood) return null
   return (
@@ -27,10 +28,10 @@ export function Marks() {
       <h2>Comments</h2>
       {!marks.length && <p className="hint">Press <kbd>M</kbd>, then click or draw a box on what you like.</p>}
       {marks.map((m) => {
-        const role = m.scope === 'rule' ? 'rule' : m.item === target ? 'change' : 'take'
+        const role = m.scope === 'rule' ? 'rule' : step === 'plan' || m.item === target ? 'change' : 'take'
         const open = sel?.type === 'mark' && sel.id === m.id
         return (
-          <button key={m.id} className="nav" aria-current={open} onClick={() => { set({ sel: { type: 'mark', id: m.id } }); if (mood && !open) fit(m.item) }}>
+          <button key={m.id} className="nav" aria-current={open} onClick={() => { openMark(m.id, m.item); if (mood && !open) fit(m.item) }}>
             <span className="tag" data-role={role}>{m.label}</span>
             <span>{m.note || { rule: 'Rule', change: 'Change this', take: mood ? 'You like this' : 'Take this' }[role]}</span>
           </button>
@@ -183,7 +184,7 @@ export function Inspector({ top }: { top?: ReactNode }) {
       {node && screen ? <fieldset disabled={worksOn(job, screen.id)}><NodeEditor key={node.id} screen={screen} node={node} names={names} /></fieldset>
         : sel?.type === 'ref' ? <Selected /> : (
           <>
-            {top || (screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>)}
+            {(!picked && top) || (screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>)}
             {screen?.stage === 'wire' && picked && <fieldset disabled={worksOn(job, screen.id)}><ElementEditor key={picked} screen={screen} id={picked} names={names} /></fieldset>}
             {issues.length > 0 && (
               <section>

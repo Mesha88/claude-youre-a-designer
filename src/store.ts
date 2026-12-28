@@ -98,6 +98,8 @@ export interface State {
   target: string
   /** The feature that is open in the plan. '' while a single page is open. */
   feature: string
+  /** How the plan shows its pages: one that runs, or all of them with their links. */
+  tab: 'prototype' | 'flow'
   /** The prototype in the plan as it is being clicked through. trail: the pages before this one. n: counts every move, so a page always opens fresh. */
   run: { trail: string[]; way: 'on' | 'back'; n: number }
   /** References left out of the next request. */
@@ -121,7 +123,7 @@ const EMPTY: Project = {
   system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', stack: '', plan: null, folder: '',
 }
 const FRESH = {
-  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', feature: '', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
+  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', feature: '', tab: 'prototype', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
   job: null, line: [], typed: '', opening: [], proposal: null, notice: null, save: 'loading', error: '',
 } satisfies Partial<State>
 
@@ -196,7 +198,10 @@ export const playOf = (s: Screen, all: State['play']) => all[s.id] ?? start(s.no
 export const boardOf = (step: StepId): Board => (step === 'mood' ? 'mood' : 'design')
 
 /** The tool to go back to. In the plan the prototype runs until something else is picked. */
-export const homeTool = (): Tool => (state.step === 'plan' ? 'try' : 'select')
+export const homeTool = (): Tool => (inPrototype(state) ? 'try' : 'select')
+
+/** Whether the canvas shows the running prototype. */
+export const inPrototype = (s: State) => s.step === 'plan' && s.tab === 'prototype'
 
 /** Moves the prototype to a page. */
 export const move = (target: string, trail: string[], way: 'on' | 'back' = 'on') => set({ target, sel: null, notice: null, run: { trail, way, n: state.run.n + 1 } })
@@ -208,12 +213,22 @@ export const pagesOf = (p: Project, step: StepId) =>
 /** Whether the AI is changing a page right now, or designing it. Until it is done, nobody else should. */
 export const worksOn = (job: Job | null, id: string) => job?.target === id || job?.draft?.from === id
 
-/** What the canvas shows in a step. In the plan that is only the page that is open. */
+/** What the plan shows: the page that is open, or a flow in a row with room for the arrows. */
+function planned(p: Project): Screen[] {
+  const wires = pagesOf(p, 'plan'), feature = p.features.find((f) => f.id === state.feature)
+  const list = state.tab === 'prototype' ? wires.filter((s) => s.id === state.target) : feature ? feature.pages.flatMap((id) => wires.find((w) => w.id === id) ?? []) : wires
+  let x = 0
+  return list.map((s) => { x += s.width * 1.45; return { ...s, x: Math.round(x - s.width * 1.45), y: 0 } })
+}
+
+/** Opens a comment. In the plan it is always about the page it is on, so that page becomes the one to change. */
+export const openMark = (id: string, item: string) => set({ sel: { type: 'mark', id }, ...(state.step === 'plan' && { target: item }) })
+
+/** What the canvas shows in a step. */
 export function onCanvas(p: Project, step: StepId) {
   const board = boardOf(step)
   const refs = step === 'plan' ? [] : p.refs.filter((r) => r.board === board)
-  const pages = board === 'mood' ? [] : pagesOf(p, step)
-  const screens = step === 'plan' ? pages.filter((s) => s.id === state.target).map((s) => ({ ...s, x: 0, y: 0 })) : pages
+  const screens = board === 'mood' ? [] : step === 'plan' ? planned(p) : pagesOf(p, step)
   const ids = new Set([...refs, ...screens].map((i) => i.id))
   return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
 }
@@ -231,7 +246,7 @@ export function go(step: StepId) {
   const wires = screens.filter((s) => s.stage === 'wire')
   const page = step !== 'design' ? (at?.stage === 'styled' ? wires.find((s) => s.id === at.from) : at) ?? (step === 'plan' ? wires[0] : undefined)
     : designOf(at?.id) ?? at ?? wires.find((s) => !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
-  set({ step, feature: '' })
+  set({ step, feature: '', tab: 'prototype' })
   move(page?.id ?? '', [])
   set({ tool: homeTool() })
   scheduleSave()

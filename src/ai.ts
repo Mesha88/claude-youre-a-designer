@@ -9,7 +9,7 @@ import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { placePage } from './features.ts'
 import { briefOf, makeSpec } from './spec.tsx'
-import { boardOf, edit, editMark, get, homeTool, newId, move, onCanvas, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { boardOf, edit, editMark, get, homeTool, move, newId, onCanvas, openMark, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -503,7 +503,8 @@ export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes' | 'whole'>) {
     return { ...p, marks: [...p.marks, { ...mark, id, label: letters(i), note: '', scope: 'once', ask: '', answer: '' }] }
   })
   // In the plan a comment is written on the running prototype, which goes on afterwards.
-  set({ sel: { type: 'mark', id }, tool: homeTool() })
+  openMark(id, mark.item)
+  set({ tool: homeTool() })
 }
 
 export function removeSelected() {

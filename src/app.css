@@ -401,8 +401,10 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .item { position: absolute; }
 .item-label {
   position: absolute; bottom: 100%; left: 0; width: calc(100% * var(--z)); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%;
-  display: flex; justify-content: space-between; gap: var(--s2); padding-bottom: 0.375rem; white-space: nowrap; color: var(--ink-2);
+  display: flex; justify-content: space-between; gap: var(--s2); padding-bottom: 0.375rem; white-space: nowrap; color: var(--ink-2); container-type: inline-size;
 }
+/* Next to a small page only the icon fits beside the name. */
+@container (max-width: 11rem) { .item-label .badge { font-size: 0; } }
 .item-label > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .item-label[data-active='true'] { color: #6fbcf7; }
 .badge { display: flex; align-items: center; gap: var(--s1); }
@@ -524,6 +526,8 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .feature-pages li:is(:hover, :focus-within) > .icon { opacity: 1; }
 .feature-pages li:is(:hover, :focus-within) > .icon:disabled { opacity: 0.45; }
 .feature-pages b { min-width: 1rem; color: var(--ink-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-head { display: flex; align-items: center; justify-content: space-between; min-height: 2.5rem; padding-inline: var(--s4) var(--s2); border-bottom: 1px solid var(--line); background: var(--panel); }
+.plan-head .tabs { border: 0; align-self: flex-end; }
 .run-bar { display: flex; align-items: center; justify-content: center; padding: var(--s2) var(--s4) 0; min-width: 0; }
 .run-bar ol { display: flex; min-width: 0; overflow: auto; scrollbar-width: none; }
 .run-bar li { display: flex; align-items: center; }
@@ -542,6 +546,30 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 @keyframes arrive-on { from { opacity: 0; transform: translateX(3rem); } }
 @keyframes arrive-back { from { opacity: 0; transform: translateX(-3rem); } }
 @keyframes appear { from { opacity: 0; } }
+.arrows { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; z-index: 14; --way: var(--ink-3); }
+.arrows [data-way='next'] { --way: var(--accent); }
+.arrows [data-way='missing'] { --way: var(--warn); }
+.arrow { fill: none; stroke: var(--way); stroke-width: calc(0.125rem / var(--z)); }
+g:not([data-way='next']) > .arrow { stroke-width: calc(0.09375rem / var(--z)); }
+g[data-on='true'] > .arrow { stroke-width: calc(0.1875rem / var(--z)); }
+g > .arrow:not(.tip) { stroke-dasharray: 1; animation: draw 420ms cubic-bezier(0.4, 0, 0.2, 1) both; animation-delay: calc(var(--i) * 90ms); }
+g > .tip, .flow-label { animation: appear 120ms both; animation-delay: calc(var(--i) * 90ms + 400ms); }
+g[data-way='missing'] > .arrow { stroke-dasharray: calc(0.375rem / var(--z)) calc(0.375rem / var(--z)); animation: none; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.arrow-dot { r: calc(0.25rem / var(--z)); fill: var(--way); stroke: #fff; stroke-width: calc(0.09375rem / var(--z)); }
+g[data-way='missing'] > .arrow-dot { display: none; }
+.flow-label, .flow-end { position: absolute; z-index: 15; translate: -50% -50%; width: max-content; scale: min(calc(1 / var(--z)), 10); font-size: var(--t1); line-height: 1.2; }
+.flow-label { max-width: 5rem; padding: 0.1875rem 0.375rem; border-radius: 0.75rem; background: var(--accent-fill); color: #fff; font-weight: 550; white-space: normal; }
+.flow-label:disabled { opacity: 1; cursor: default; }
+.flow-label[data-way='missing'] { background: var(--panel); color: var(--warn); }
+.flow-end { display: flex; align-items: center; gap: var(--s1); padding: 0.25rem 0.5rem; border-radius: 1rem; background: var(--panel); color: var(--ink-2); font-weight: 550; box-shadow: 0 0 0 1px var(--line); }
+.flow-end[data-side='start'] { translate: -100% -50%; transform-origin: 100% 50%; }
+.flow-end[data-side='end'] { translate: 0 -50%; transform-origin: 0 50%; }
+.flow-end svg.lucide { width: 0.75rem; height: 0.75rem; }
+/* An open comment comes before the arrows. */
+.item:has(.mark-note) { z-index: 17; }
+.grip { position: absolute; z-index: 16; translate: -50% -50%; scale: calc(1 / var(--z)); width: 0.875rem; height: 0.875rem; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 1px 4px #0006; cursor: crosshair; touch-action: none; }
+.grip:hover:not(:disabled) { background: var(--accent); scale: calc(1.3 / var(--z)); }
 
 /* ---------- layer options ---------- */
 .layer-head h2 { flex: 1; }
