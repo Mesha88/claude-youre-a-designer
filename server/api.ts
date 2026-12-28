@@ -7,8 +7,9 @@ import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { Plugin } from 'vite'
 import type {
-  FeaturePlan, FeatureRequest, HandoffRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
+  Answer, AskRequest, FeaturePlan, FeatureRequest, HandoffRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
 } from '../src/core/protocol.ts'
+import { pickProblems } from '../src/core/architecture.ts'
 import { addComponents, componentProblems, instances } from '../src/core/library.ts'
 import { proposalProblems, withStates } from '../src/core/roles.ts'
 import { applyRule, readComponent, ruleProblems, type RuleAnswer, type WireComponent } from '../src/core/rule.ts'
@@ -239,6 +240,12 @@ const plan = (req: PlanRequest, send: Send<Retry>, signal: AbortSignal) => settl
   read: (text) => JSON.parse(text) as Plan, problems: (p) => (p.tasks.length ? [] : ['The plan has no tasks.']),
 }, send, signal)
 
+const ask = (req: AskRequest, send: Send<Retry>, signal: AbortSignal) => settle({
+  system: P.ASK_PROMPT, content: P.askContent(req), schema: P.askSchema, quick: true,
+  read: (text): Answer => { const a = JSON.parse(text) as Answer; return { ...a, text: a.text.trim(), note: a.note.replace(/\s+/g, ' ').trim() } },
+  problems: (a) => [...(a.text ? [] : ['There is no answer in it.']), ...pickProblems(req.parts, a.parts)],
+}, send, signal)
+
 async function body(req: IncomingMessage) {
   const chunks: Buffer[] = []
   let size = 0
@@ -257,7 +264,7 @@ const WORK: Record<string, Work> = {
   screen: (input: ScreenRequest, send, signal) => (input.stage === 'wire' ? sketch : design)(input, send, signal),
   handoff: (input: HandoffRequest, send, signal) => write(P.HANDOFF_PROMPT, P.handoffContent(input), send, signal),
   why: (input: WhyRequest, send, signal) => write(P.WHY_PROMPT, P.whyContent(input), send, signal),
-  taste: value(taste), roles: value(roles), rule: value(rule), feature: value(feature), plan: value(plan),
+  taste: value(taste), roles: value(roles), rule: value(rule), feature: value(feature), plan: value(plan), ask: value(ask),
   snapshot: value((input: { url: string }, _, signal) => snapshot(input.url, signal)),
 }
 

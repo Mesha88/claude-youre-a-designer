@@ -1,8 +1,8 @@
 import type {
-  FeaturePlan, FeatureRequest, HandoffRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
+  Answer, AskRequest, FeaturePlan, FeatureRequest, HandoffRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
   Sheet, Snapshot, Taste, TasteRequest, TextEvent, ValueEvent, WhyRequest,
 } from './core/protocol.ts'
-import { partsText } from './core/architecture.ts'
+import { chooseAll, partsText } from './core/architecture.ts'
 import { stamp } from './core/handoff.ts'
 import { addComponents, type Component } from './core/library.ts'
 import { applyRule, type RuleAnswer } from './core/rule.ts'
@@ -297,8 +297,8 @@ const isRoot = (s: Screen, id: string) => s.stage === 'styled' && root(s.nodes)?
 const chat = (about: string, you: string, ai: string, tag: string) =>
   edit((p) => ({ ...p, chat: [...p.chat, { about, who: 'you', text: you }, { about, who: 'ai', text: ai }] }), tag)
 
-/** How many messages the AI gets to read again, so "a bit more" means something. */
-const REMEMBERED = 10
+/** The last messages, which the AI gets to read again, so "a bit more" means something. */
+const earlier = (p: Project, about: string) => p.chat.filter((c) => c.about === about).slice(-10).map(({ who, text }) => ({ who, text }))
 
 /** Runs one request. Resolves true when it was answered. */
 async function askForScreen({ text: instruction, target: to, feature, step, part, width }: Ask): Promise<boolean> {
@@ -326,7 +326,7 @@ async function askForScreen({ text: instruction, target: to, feature, step, part
     const area = !marked.length ? [] : stage === 'wire' ? outer(screen!.html, marked).ids : topmost(screen!.nodes, marked)
     const body: ScreenRequest = {
       mode, stage, system: p.system, brief: briefOf(p), direction: directionText(p.direction), width: w, instruction,
-      earlier: about ? p.chat.filter((c) => c.about === about).slice(-REMEMBERED).map(({ who, text }) => ({ who, text })) : [],
+      earlier: about ? earlier(p, about) : [],
       highlights: await highlightsFor(p, target, marks),
       refs: refs.filter((r) => !off.includes(r.id)).map((r) => ({ id: r.id, name: r.name, jpeg: strip(r.src) })),
       screen: screen ? toSheet(screen) : null, controls: design ? controlsIn(screen.html) : [],
@@ -411,7 +411,7 @@ export async function sendMessage(first: Ask, more: Ask[] = []) {
     // A page can get its design while a message about it waits. Then the message is about that design.
     const target = (next.step === 'design' && screens.find((s) => s.stage === 'styled' && s.from === next!.target)?.id) || next.target || (feature?.pages[0] ?? next.target)
     const gone = (!!next.feature && !feature) || (!!target && !screens.some((s) => s.id === target))
-    if (gone || !await (feature && !feature.pages.length ? askForFeature(feature.id, text) : askForScreen({ ...next, target }))) {
+    if (gone || !await (next.step === 'build' ? askAnything(text) : feature && !feature.pages.length ? askForFeature(feature.id, text) : askForScreen({ ...next, target }))) {
       if (get().id !== id) return
       // Nothing typed gets lost when it fails, is stopped, or its page is deleted.
       const back = [text, ...(gone ? [] : get().line.map((a) => a.text)), get().typed]
@@ -445,7 +445,19 @@ export const askForRule = (text: string, screen: string, area: string[], mark = 
   chat('design', `Rule: ${text}`, `${answer.summary} Saved as a rule of ${component}.`, 'rule')
 })
 
-// ---------- the document ----------
+// ---------- the build step ----------
+
+/** Answers a question in the build step, or changes what it is built with when the message asks for that. */
+const askAnything = (message: string) => run({ kind: 'ask', said: message, about: 'build', label: 'Thinking' }, async (signal) => {
+  const { project: p } = get(), tag = newId()
+  const body: AskRequest = {
+    project: p.name, message, earlier: earlier(p, 'build'), parts: p.parts, brief: briefOf(p), steps: p.plan?.tasks ?? [],
+    designs: p.screens.filter((s) => s.stage === 'styled').map((s) => s.name), document: p.handoff?.text ?? '',
+  }
+  const { text, parts, note } = await value<Answer>('/api/ask', body, signal)
+  edit((q) => ({ ...q, parts: chooseAll(q.parts, parts), notes: note && !q.notes.includes(note) ? [...q.notes, note] : q.notes }), tag)
+  chat('build', message, text, tag)
+})
 
 /** What the steps are about: the architecture, the notes and the finished pages. */
 const planOf = (p: Project) => stamp(JSON.stringify([p.parts, p.notes, p.screens.filter((s) => s.stage === 'styled').map((s) => s.name)]))

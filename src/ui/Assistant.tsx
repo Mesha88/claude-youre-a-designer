@@ -1,7 +1,8 @@
-// The chat with the AI. In the plan every page and feature has its own, in the design step there is one for all pages.
+// The chat with the AI. In the plan every page and feature has its own, in the design step there is one for all pages, and in the build step one about the whole project.
 import { useLayoutEffect, useRef } from 'react'
 import { ArrowUp, MessageSquarePlus, Undo2, X } from 'lucide-react'
 import { addScreen, sendMessage } from '../ai.ts'
+import { NONE } from '../core/architecture.ts'
 import { sample } from '../core/sample.ts'
 import { drawn } from '../core/tokens.ts'
 import { SAMPLE_WIRE } from '../core/wire.ts'
@@ -23,7 +24,7 @@ function addSample() {
 const changed = (a: Project, b: Project) => (Object.keys(b) as (keyof Project)[]).some((k) => k !== 'chat' && a[k] !== b[k])
 
 /** width: how wide a new page gets. */
-export function Assistant({ width, hidden }: { width: number; hidden: boolean }) {
+export function Assistant({ width = 0, hidden = false }: { width?: number; hidden?: boolean }) {
   const { project, step, target, off, job, status, sel, past, tool } = {
     project: use((s) => s.project), step: use((s) => s.step), target: use((s) => s.target), off: use((s) => s.off), job: use((s) => s.job), status: use((s) => s.status), sel: use((s) => s.sel), past: use((s) => s.past), tool: use((s) => s.tool),
   }
@@ -31,9 +32,10 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
   const text = use((s) => s.typed), queue = use((s) => s.line)
   const list = useRef<HTMLDivElement>(null)
 
-  const styled = step === 'design', { locked } = project.system
-  const { refs, screens, marks: all } = onCanvas(project, step)
-  const screen = screens.find((s) => s.id === target)
+  // The build step is about the whole project, so no page is picked there.
+  const styled = step === 'design', building = step === 'build', locked = building || project.system.locked
+  const { refs: onBoard, screens, marks: all } = onCanvas(project, step), refs = building ? [] : onBoard
+  const screen = building ? undefined : screens.find((s) => s.id === target)
   const designing = styled && screen?.stage === 'wire'
   const rest = styled ? screens.filter((s) => s.stage === 'wire') : []
   const feature = project.features.find((f) => f.id === about)
@@ -41,10 +43,11 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
   const marks = planning ? [] : all.filter((m) => m.scope === 'once' && m.item === target && m.note.trim())
   // A picked part is what the message is about, unless comments already say so.
   const picked = screen && !styled && sel?.type === 'node' && sel.screen === target && !marks.length && !planning ? pathTo(layersOf(screen), sel.id).at(-1) : undefined
-  const busy = job?.kind === 'screen' || job?.kind === 'feature'
+  const busy = job?.kind === 'screen' || job?.kind === 'feature' || job?.kind === 'ask'
   const ready = locked && !!status?.connected && (!job || busy) && (!styled || !!screen || !!job?.draft)
   const enough = !!text.trim() || (!busy && (designing || marks.length > 0))
   const said = project.chat.filter((c) => c.about === about)
+  const ideas = !building || busy || said.length ? [] : ['Pick what fits best', [NONE, ''].includes(project.parts.backend) ? 'Is a backend needed?' : `Why ${project.parts.backend}?`, 'What does it cost to run?', 'What is still missing?']
   const asking = job && job.about === about ? job.said : ''
   // Undo sits on the last answer, for as long as that answer is the last thing that happened. An answer that changed nothing has nothing to undo.
   const before = past.at(-1)
@@ -61,7 +64,7 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
   }
 
   const name = screen?.name ?? ''
-  const placeholder = !locked ? 'Lock your design system first' : planning ? 'What should people be able to do?' : busy ? 'Write the next message' : styled && !screen ? 'Pick a page first' : !screen ? 'What is this page for?'
+  const placeholder = building ? 'Ask anything, or say what should change' : !locked ? 'Lock your design system first' : planning ? 'What should people be able to do?' : busy ? 'Write the next message' : styled && !screen ? 'Pick a page first' : !screen ? 'What is this page for?'
     : marks.length ? `Send your ${marks.length > 1 ? `${marks.length} comments` : 'comment'}, or add something` : picked ? `What should change on ${picked.name}?` : designing ? `Any wishes for ${name}?` : `What should change on ${name}?`
   return (
     <section className="assistant" hidden={hidden} aria-label="Assistant">
@@ -73,7 +76,7 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
         <JobBar />
       </div>
       <div className="composer">
-        {(queue.length > 0 || picked || refs.length > 0) && (
+        {(queue.length > 0 || picked || refs.length > 0 || ideas.length > 0) && (
           <div className="chips">
             {queue.map((q, i) => (
               <span key={i} className="chip"><span className="chip-main clip">Next: {q.text || project.screens.find((s) => s.id === q.target)?.name}</span>
@@ -83,6 +86,7 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
               <span className="chip"><span className="chip-main clip">Only {picked.name}</span>
                 <button className="chip-x" aria-label="Change the whole page instead" title="Change the whole page instead" onClick={() => set({ sel: null })}><X /></button></span>
             )}
+            {ideas.map((x) => <button key={x} className="chip" disabled={!ready} onClick={() => send(x)}>{x}</button>)}
             {refs.map((r) => {
               const on = !off.includes(r.id)
               return (
@@ -103,7 +107,7 @@ export function Assistant({ width, hidden }: { width: number; hidden: boolean })
           {designing && !busy ? <button className="primary" disabled={!ready} onClick={() => void send(text.trim())}>Design it</button>
             : <button className="primary send" aria-label="Send" title="Send (Enter)" disabled={!ready || !enough} onClick={() => void send(text.trim())}><ArrowUp /></button>}
         </div>
-        {locked && status && !status.connected && <div className="composer-foot"><NeedsAi /><span className="grow" /><button onClick={addSample}>Add sample page</button></div>}
+        {locked && status && !status.connected && <div className="composer-foot"><NeedsAi /><span className="grow" />{!building && <button onClick={addSample}>Add sample page</button>}</div>}
       </div>
     </section>
   )

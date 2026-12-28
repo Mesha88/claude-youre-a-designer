@@ -6,8 +6,8 @@ import { PICTURE } from '../core/handoff.ts'
 import { drawn } from '../core/tokens.ts'
 import { documentOf, forAgent, picturesOf } from '../spec.tsx'
 import { get, say, set, use, type Screen, type State } from '../store.ts'
-import { JobBar } from './Composer.tsx'
-import { goTo, NeedsAi, Next, useReady } from './parts.tsx'
+import { Assistant } from './Assistant.tsx'
+import { goTo, Next, useReady } from './parts.tsx'
 import { Tree } from './Tree.tsx'
 
 const slug = (title: string) => `doc-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
@@ -94,15 +94,14 @@ export function Paper({ text }: { text: string }) {
         {text ? <article className="paper"><Markdown text={text} screens={project.screens} /></article>
           : <div className="empty"><h2>No document yet</h2><p>It holds everything another agent needs to build this.</p></div>}
       </main>
-      <aside className="panel right">
+      <aside className="panel right with-chat">
         {text && <section>
           <p className="pair"><span>Parts</span><span>{partsOf(text).length}</span></p>
           <p className="pair"><span>Words</span><span>{text.split(/\s+/).filter((w) => /\w/.test(w)).length.toLocaleString('en')}</span></p>
           {pictures > 0 && <p className="pair"><span>Pictures</span><span>{pictures}</span></p>}
           <button className="wide" disabled={!!job || !handoff} onClick={download}><Download /> Download</button>
         </section>}
-        <JobBar />
-        <section><NeedsAi wide /></section>
+        <Assistant />
       </aside>
     </>
   )

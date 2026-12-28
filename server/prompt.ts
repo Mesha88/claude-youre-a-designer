@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { FeatureRequest, HandoffRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, Task, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
+import { byOf, LABELS, NONE, offers, optional, type PartId } from '../src/core/architecture.ts'
+import type { AskRequest, FeatureRequest, HandoffRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, Task, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
 import type { Component, Look } from '../src/core/library.ts'
 import { contrast } from '../src/core/color.ts'
 import { shades } from '../src/core/palette.ts'
@@ -332,6 +333,27 @@ ${req.stack}
 
 Pages: ${req.screens.join(', ')}
 ${req.direction ? `\n<taste>\n${req.direction}\n</taste>` : ''}${req.brief ? `\n<brief>\n${req.brief}\n</brief>` : ''}${req.steps.length ? `\n\nThe steps there are already:\n${stepsText(req.steps)}` : ''}`
+
+export const ASK_PROMPT = `You help someone who designed a product decide how it gets built. They are planning the architecture. The result is one document that another agent builds from. They ask you about the project, about building, or anything else. You get everything about the project first. ${DATA_ONLY}
+
+- text: your answer in plain words, for someone who isn't a developer. Say the answer first, then why it fits this project. One to four short sentences, or up to five lines that start with "- " when it is a list. No Markdown besides that. When you name a price or a limit, say that it is from memory and has to be checked on the page of the service.
+- parts: what it is built with, when they ask you to change it, ask you to pick, or say yes to something you suggested. Only the parts that change. Otherwise leave it empty and only suggest it in the text. use: a name from the list of that part, "none" when the project doesn't need it, or the name of another product when they want that one. A backend brings its own services along, so you only name those that should be something else. Say in the text what you changed.
+- note: when they tell you something about building it that is no part, such as "It has to work offline": what they want in one short sentence, not how to do it. It is added to the document. "" when there is nothing, or when the brief says it already.
+
+You can't change anything else. The pages change in the steps Plan and Design. In the tab Architecture, every build step can be changed, moved and removed below the cards, and a note is taken out on the left.`
+
+export const askSchema = object({ text: string, parts: array(object({ part: pick(Object.keys(LABELS)), use: string })), note: string })
+
+export const askContent = (req: AskRequest) => `Project: ${req.project}
+
+What it is built with:
+${(Object.keys(LABELS) as PartId[]).map((id) => `- ${id} (${LABELS[id]}): ${byOf(req.parts, id)}. List: ${[...offers(req.parts, id), ...(optional(req.parts, id) ? [NONE] : [])].join(', ')}`).join('\n')}
+
+Finished pages: ${req.designs.join(', ')}${req.brief ? `\n\n<brief>\n${req.brief}\n</brief>` : ''}${
+  req.steps.length ? `\n\n<build_steps>\n${stepsText(req.steps)}\n</build_steps>` : ''}${req.document ? `\n\n<document>\n${req.document}\n</document>` : ''}${
+  req.earlier.length ? `\n\nWhat was said before, oldest first:\n${req.earlier.map((l) => `${l.who === 'you' ? 'They' : 'You'}: ${l.text}`).join('\n')}` : ''}
+
+Their message: ${req.message}`
 
 export const HANDOFF_PROMPT = `You write the build document of a designed product. Another agent builds the product from this document alone and can't look anything up, so it has to be complete, exact and free of doubt. You get what the person wants, what it is built with, the build steps, the finished designs as layers, and the low fidelity drawings they come from as HTML, whose scripts show how things behave. ${DATA_ONLY}
 

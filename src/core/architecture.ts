@@ -81,6 +81,28 @@ export function choose(parts: Parts, id: PartId, use: string): Parts {
   return next
 }
 
+/** One part the AI wants done another way. */
+export interface Pick { part: PartId; use: string }
+
+/** The name the app has for a product, however it was written. */
+const named = (use: string) => { const name = use.trim(), low = name.toLowerCase(); return low === 'not needed' || low === NONE ? NONE : [...known].find((k) => k.toLowerCase() === low) ?? name }
+
+/** Takes over what the AI wants to change, in the order a person goes through it, so what a backend brings along can still be changed after it. */
+export const chooseAll = (parts: Parts, picks: Pick[]) => (Object.keys(LABELS) as PartId[]).reduce((now, id) => {
+  const pick = picks.find((p) => p.part === id), use = pick && named(pick.use)
+  return use && now[id] !== use ? choose(now, id, use) : now
+}, parts)
+
+/** What a person couldn't pick either. */
+export function pickProblems(parts: Parts, picks: Pick[]): string[] {
+  const next = chooseAll(parts, picks)
+  return [
+    ...picks.filter((p) => !p.use.trim() || p.use.length > 60 || p.use.includes('\n')).map((p) => `${LABELS[p.part]}: that is not the name of a product.`),
+    ...picks.filter((p) => named(p.use) === NONE && !optional(next, p.part)).map((p) => `${LABELS[p.part]} can't be left out.`),
+    ...(next.frontend === 'Shopify' && next.backend !== 'Shopify' ? ['A Shopify storefront only works with Shopify as its backend.'] : []),
+  ]
+}
+
 const OLD: Record<string, string> = { 'Next.js, React and Tailwind CSS': 'Next.js', 'Vite, React and TypeScript': 'React', SvelteKit: 'Svelte', 'Plain HTML, CSS and JavaScript': 'HTML' }
 /** Projects saved before had one line for all of it, and nothing about a backend. */
 export const startWith = (stack = '') => (stack ? choose({ ...choose(START, 'backend', NONE), email: NONE }, 'frontend', OLD[stack] ?? stack) : START)

@@ -4,10 +4,11 @@ import { ArrowDown, ArrowUp, Check, Plus, Sparkles, Trash2, X } from 'lucide-rea
 import { askForPlan } from '../ai.ts'
 import type { Plan, Task } from '../core/protocol.ts'
 import { edit, go, set, use, type State } from '../store.ts'
+import { Assistant } from './Assistant.tsx'
 import { Cards, Picked } from './Cards.tsx'
-import { JobBar, Notice } from './Composer.tsx'
+import { Notice } from './Composer.tsx'
 import { Contents, NextDocument, Paper, textNow } from './Paper.tsx'
-import { NeedsAi, useReady } from './parts.tsx'
+import { useReady } from './parts.tsx'
 
 const TABS: [State['tab'], string][] = [['parts', 'Architecture'], ['document', 'Document']]
 
@@ -47,13 +48,12 @@ export function BuildStep() {
             </section>
             {plan && <PlanEditor plan={plan} disabled={!!job} />}
           </main>
-          <aside className="panel right">
+          <aside className="panel right with-chat">
             <section>
               <h2>Architecture</h2>
               <Picked parts={parts} />
             </section>
-            <JobBar />
-            <section><NeedsAi wide /></section>
+            <Assistant />
           </aside>
         </>
       )}

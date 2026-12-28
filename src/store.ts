@@ -64,7 +64,7 @@ export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string }
 export interface Ask { text: string; step: StepId; target: string | null; /** Its chat, if that isn't the page's own. */ feature: string; /** The one part it is about. */ part: string; /** How wide a new page gets. */ width: number }
 
 export interface Job {
-  kind: 'screen' | 'feature' | 'rule' | 'why' | 'taste' | 'roles' | 'plan' | 'handoff'
+  kind: 'screen' | 'feature' | 'rule' | 'why' | 'taste' | 'roles' | 'plan' | 'handoff' | 'ask'
   /** What is being changed, if anything: a screen, or the highlight a question is about. */
   target: string
   label: string
@@ -249,7 +249,7 @@ export function onCanvas(p: Project, step: StepId) {
 /** The open feature, if this page is in it. A page can also be open while a feature it isn't part of still is. */
 export const featureWith = (s: State, page: string) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(page))?.id ?? ''
 
-export const chatNow = (s: State) => (s.step === 'design' ? 'design' : s.feature || s.target)
+export const chatNow = (s: State) => (s.step === 'design' || s.step === 'build' ? s.step : s.feature || s.target)
 
 /** Whether something picked on the canvas has the right panel to itself: a picture, or a layer of a design with all its settings. */
 export const aside = (s: State) => s.sel?.type === 'ref' || (s.step === 'design' && s.sel?.type === 'node')

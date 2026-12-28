@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choose, covered, nameOf, NONE, offers, partsText, slots, START, startWith } from './architecture.ts'
+import { choose, chooseAll, covered, nameOf, NONE, offers, partsText, pickProblems, slots, START, startWith } from './architecture.ts'
 
 test('a backend brings its own services along, and what it does not have gets something else', () => {
   const shop = choose(START, 'backend', 'Shopify')
@@ -26,6 +26,14 @@ test('a Shopify storefront comes with its backend and hosting, and leaving it gi
 })
 test('something typed in by hand stays', () => {
   assert.equal(choose(choose(START, 'hosting', 'Our own server'), 'frontend', 'Shopify').hosting, 'Our own server')
+})
+test('the AI changes parts the way a person does', () => {
+  const next = chooseAll(START, [{ part: 'data', use: 'postgres' }, { part: 'backend', use: 'node.js' }, { part: 'payments', use: 'Not needed' }])
+  assert.deepEqual([next.backend, next.data, next.accounts, next.payments], ['Node.js', 'Postgres', 'Clerk', NONE], 'the backend first, whatever the order')
+  assert.equal(chooseAll(START, [{ part: 'code', use: 'github' }]), START, 'nothing to undo when it stays the same')
+  assert.deepEqual(pickProblems(START, [{ part: 'backend', use: 'none' }, { part: 'email', use: 'Our own mail server' }]), [])
+  assert.equal(pickProblems(START, [{ part: 'frontend', use: 'none' }]).length, 1)
+  assert.equal(pickProblems(START, [{ part: 'frontend', use: 'Shopify' }, { part: 'backend', use: 'Firebase' }]).length, 1)
 })
 test('no card goes away when something else is picked', () => {
   for (const id of ['frontend', 'backend', 'code'] as const) assert.deepEqual(slots(choose(START, 'frontend', 'Shopify'), id), slots(START, id))

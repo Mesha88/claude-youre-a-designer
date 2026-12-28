@@ -587,7 +587,7 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 @keyframes spin { to { rotate: 1turn; } }
 
 /* ---------- assistant ---------- */
-.workspace:has(> .with-chat) { grid-template-columns: 15rem minmax(0, 1fr) 20rem; }
+:is(.system, .workspace):has(> .with-chat) { grid-template-columns: 15rem minmax(0, 1fr) 20rem; }
 .with-chat { display: flex; flex-direction: column; }
 .with-chat > :not(.assistant) { flex: none; }
 /* The talk takes the room that is left. With a lot above it, the whole panel scrolls. */
@@ -912,7 +912,7 @@ g[data-way='missing'] > .arrow-dot { display: none; }
 @media (max-width: 75rem) {
   .system, .workspace { grid-template-columns: 12rem minmax(0, 1fr) 15rem; }
   .system { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
-  .workspace:has(> .with-chat) { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
+  :is(.system, .workspace):has(> .with-chat) { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
   .topbar-next { max-width: 11rem; }
   .nav { gap: var(--s1); }
   .ramp { grid-template-columns: 5rem minmax(0, 1fr); }

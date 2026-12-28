@@ -1,4 +1,5 @@
 // What the page and the local server send each other.
+import type { Parts, Pick } from './architecture.ts'
 import type { Component } from './library.ts'
 import type { Proposal } from './roles.ts'
 import type { ScaleName } from './fonts.ts'
@@ -134,6 +135,11 @@ export interface PlanRequest { project: string; stack: string; brief: string; di
 
 /** drawings: the low fidelity pages, which show how things behave. open: pages that are drawn but not designed. */
 export interface HandoffRequest { project: string; stack: string; brief: string; steps: Task[]; designs: Sheet[]; drawings: Sheet[]; open: string[] }
+
+/** A message in the build step: a question, or a change to what it is built with. document: what the AI wrote of it so far. */
+export interface AskRequest { project: string; message: string; earlier: Line[]; parts: Parts; brief: string; steps: Task[]; designs: string[]; document: string }
+/** parts: only what changes. note: what whoever builds it has to keep in mind, '' for nothing. */
+export interface Answer { text: string; parts: Pick[]; note: string }
 
 export interface Status { connected: boolean; reason: string }
 
