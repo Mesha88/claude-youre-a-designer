@@ -347,7 +347,7 @@ export function ComponentEditor({ name, system }: { name: string; system: System
         <button className="wide" onClick={addVariant}><Plus /> Add a variant</button>
         <p className="hint">Changes show up on every screen right away.</p>
       </section>
-      <StyleFields kind={group === 'parts' && look ? 'box' : c.kind} style={look?.style ?? c.style} system={look2} onChange={save} />
+      <StyleFields kind={group === 'parts' && look ? 'box' : c.kind} style={look?.style ?? c.style} system={look2} over={group === 'variants' && look ? 'all' : undefined} onChange={save} />
       <section>
         <h2>When to use</h2>
         <textarea rows={3} aria-label="When to use, one per line" placeholder="One situation per line" value={c.use.join('\n')}

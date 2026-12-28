@@ -1,5 +1,5 @@
 // Components: one definition per part of the interface. Layers point at it, so changing it changes every screen.
-import { subtree, type Kind, type Node, type Style } from './tree.ts'
+import { subtree, type Kind, type Node, type Prop, type Style } from './tree.ts'
 
 export interface Look { name: string; about: string; style: Style }
 export interface Component {
@@ -42,6 +42,35 @@ export function resolve(nodes: Node[], s: Has, isOn?: (n: Node) => boolean): Nod
     const on = isOn?.(n) ? c.variants.find((v) => v.name === 'on')?.style : undefined
     return { ...n, kind: c.kind, style: { ...n.style, ...c.style, ...look?.style, ...on } }
   })
+}
+
+/** What a layer decides for itself as long as its component leaves it open. */
+const OWN: Prop[] = ['w', 'h', 'place']
+/** What a variant is there for, so it is never changed on the base from there. */
+const COLORS: Prop[] = ['bg', 'fg', 'border']
+
+/** The look a component has only while it is switched on. */
+export const litLook = (found: ReturnType<typeof lookUp>, on: boolean) => (on && found && !found.part ? found.component.variants.find((v) => v.name === 'on') : undefined)
+
+/** Gives a layer the style next. On a component that changes the component, and with it every layer that uses it. on: it is switched on right now. */
+export function restyle(components: Component[], node: Node, next: Style, on = false): { style: Style; components: Component[] } {
+  const found = node.use ? lookUp(components, node.use) : null
+  if (!found) return { style: next, components }
+  const { component: c, look, part } = found
+  const [base, own, mine] = [{ ...c.style }, { ...look?.style }, { ...node.style }]
+  const light = litLook(found, on), lit = { ...light?.style }
+  const fixed: Style = part ? own : { ...base, ...own, ...lit }
+  const shown: Style = { ...mine, ...fixed }
+  for (const k of Object.keys({ ...shown, ...next }) as Prop[]) {
+    if (next[k] === shown[k]) continue
+    const at = OWN.includes(k) && !(k in fixed) ? mine : k in lit || (light && COLORS.includes(k)) ? lit : part || k in own || (look && COLORS.includes(k)) ? own : base
+    // An old value on the layer itself would show up again as soon as the component has none.
+    delete mine[k]
+    if (next[k]) at[k] = next[k]
+    else delete at[k]
+  }
+  const put = (list: Look[]) => list.map((l) => (l === light ? { ...l, style: lit } : l === look ? { ...l, style: own } : l))
+  return { style: mine, components: components.map((x) => (x !== c ? x : { ...c, style: base, variants: put(c.variants), parts: put(c.parts) })) }
 }
 
 export const nameOf = (use: string) => use.split(/[/.]/)[0]

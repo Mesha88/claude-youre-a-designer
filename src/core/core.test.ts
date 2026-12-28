@@ -12,7 +12,7 @@ import {
   JOBS, PRESETS, RATIO_NAMES, SCALE_NAMES, THREADS, addFont, allWeights, applyPreset, buildType, closestScale, countPerFont, isPreset, limitOf, linePx, madeBy, makeSizes, removeFont, setFont,
   setsFor, sizesOf, textStep, typeScale, withMax,
 } from './fonts.ts'
-import { addComponents, componentFrom, detach, exampleOf, flat, resolve, twins } from './library.ts'
+import { addComponents, componentFrom, detach, exampleOf, flat, resolve, restyle, twins, type Component } from './library.ts'
 import { act, isOn, reveal, shown, start } from './play.ts'
 import type { Direction } from './protocol.ts'
 import { COLOR_JOBS, PER_CATEGORY, accept, behind, byCategory, colorsOf, countOf, makeReadable, missingJobs, nameFor, ownRole, proposalProblems, reviewRoles, standard, suggest, withPalette, withShades, withStates } from './roles.ts'
@@ -20,12 +20,13 @@ import { applyRule, ruleProblems, type RuleAnswer } from './rule.ts'
 import { sample } from './sample.ts'
 import { applyDirection, approved, directionProblems, directionText, tasteProblems, tokensCss, withScale } from './taste.ts'
 import { DEFAULT_SYSTEM, drawn, evenSpace, lockBlockers, review, spaceJumps } from './tokens.ts'
-import { applyPatch, check, clean, fromWire, keepFunction, lostFunction, renameEverywhere, subtree, toWire, topmost, upgrade, withSystem, type Node, type Upsert } from './tree.ts'
+import { applyPatch, check, clean, fromWire, keepFunction, lostFunction, renameEverywhere, subtree, toWire, topmost, upgrade, withSystem, type Node, type Style, type Upsert } from './tree.ts'
 
 const SAMPLE = sample(drawn(DEFAULT_SYSTEM))
 const SYSTEM = addComponents(DEFAULT_SYSTEM, SAMPLE.components)
 const S = drawn(SYSTEM)
 const steps = (...px: number[]) => px.map((p, i) => ({ name: `t${i}`, px: p, line: 1.5 }))
+const S_NODE = SAMPLE.nodes[0]!
 const hard = (nodes: Node[], s = S) => check(nodes, s).filter((i) => i.hard).map((i) => i.text)
 const up = (id: string, parent: string, over: Partial<Upsert> = {}): Upsert =>
   ({ id, parent, kind: 'text', name: id, text: id, icon: '', goTo: '', note: '', image: '', use: '', does: '', when: '', style: [], after: 'keep', ...over })
@@ -354,6 +355,25 @@ const paletteOf = (key: string, base = '#ffffff', count = USUAL): Palette => {
 }
 const BRANDS = ['#2b57e0', '#e11d48', '#16a34a', '#facc15', '#d9ff43', '#111111', '#a855f7', '#00e5ff', '#ffffff']
 const PAGES = ['#ffffff', '#faf7f0', '#dbd7ca', '#101216']
+
+test('changing how a layer looks changes its component, but not where one layer sits', () => {
+  const card: Component = { name: 'card', about: '', use: [], avoid: [], kind: 'box', style: { bg: 'bg-card', radius: 'md' }, variants: [{ name: 'dark', about: '', style: { bg: 'bg-dark' } }], parts: [{ name: 'title', about: '', style: { size: 'lg' } }], rules: [] }
+  const layer = (use: string, style: Style): Node => ({ ...S_NODE, use, style })
+  const go = (use: string, style: Style, next: Style) => { const r = restyle([card], layer(use, style), next); return [r.style, r.components[0]!.style, r.components[0]!.variants[0]!.style, r.components[0]!.parts[0]!.style] }
+  const [base, dark, title] = [card.style, { bg: 'bg-dark' }, { size: 'lg' }]
+  assert.deepEqual(go('card', {}, { ...base, w: 'fill' }), [{ w: 'fill' }, base, dark, title], 'the width is its own')
+  assert.deepEqual(go('card', { w: 'fill' }, { ...base, w: 'fill', gap: '4' }), [{ w: 'fill' }, { ...base, gap: '4' }, dark, title])
+  assert.deepEqual(go('card', { bg: 'bg-weak' }, { radius: 'md' }), [{}, { radius: 'md' }, dark, title], 'an old fill on the layer does not come back')
+  assert.deepEqual(go('card/dark', {}, { bg: 'bg-brand', radius: 'lg' }), [{}, { bg: 'bg-card', radius: 'lg' }, { bg: 'bg-brand' }, title], 'only what the variant sets changes on the variant')
+  assert.deepEqual(go('card/dark', {}, { bg: 'bg-dark', radius: 'md', fg: 'text-weak' }), [{}, base, { bg: 'bg-dark', fg: 'text-weak' }, title], 'and its colors, also ones it did not set before')
+  assert.deepEqual(go('card.title', {}, { size: 'xl', fg: 'text-weak' }), [{}, base, dark, { size: 'xl', fg: 'text-weak' }])
+  const tab: Component = { ...card, variants: [{ name: 'on', about: '', style: { bg: 'bg-brand' } }] }
+  const picked = restyle([tab], layer('card', {}), { bg: 'bg-dark', radius: 'md' }, true).components[0]!
+  assert.deepEqual([picked.style, picked.variants[0]!.style], [base, { bg: 'bg-dark' }], 'a picked tab changes its look for that moment, not the other tabs')
+  const plain = restyle([{ ...tab, variants: [{ ...tab.variants[0]!, style: {} }] }], layer('card', {}), { bg: 'bg-dark', radius: 'md' }, true).components[0]!
+  assert.deepEqual([plain.style, plain.variants[0]!.style], [base, { bg: 'bg-dark' }], 'also when it had no color of its own yet')
+  assert.deepEqual(restyle([card], layer('', { bg: 'bg-card' }), { bg: 'bg-dark' }), { style: { bg: 'bg-dark' }, components: [card] })
+})
 
 test('colors survive the trip through OKLCH', () => {
   for (const hex of ['#000000', '#ffffff', '#2b57e0', '#facc15', '#7f7f7f', '#ff0000']) assert.equal(toHex(lch(hex)), hex)

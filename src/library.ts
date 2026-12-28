@@ -1,6 +1,6 @@
 // Changes to components that a person makes by hand.
-import { NAME, componentFrom, detach, lookUp, renameUse, twins, type Component } from './core/library.ts'
-import type { Node } from './core/tree.ts'
+import { NAME, componentFrom, detach, lookUp, renameUse, restyle, twins, type Component } from './core/library.ts'
+import type { Node, Style } from './core/tree.ts'
 import { edit, get, go, newId, set, type Mark, type Project } from './store.ts'
 
 const inDesigns = (p: Project, change: (nodes: Node[]) => Node[]) => p.screens.map((s) => (s.stage === 'styled' ? { ...s, nodes: change(s.nodes) } : s))
@@ -9,6 +9,15 @@ const patch = (p: Project, name: string, change: Partial<Component>): Project =>
 
 export const openComponent = (name: string) => { go('system'); set({ section: `component:${name}` }) }
 export const editComponent = (name: string, change: Partial<Component>, tag = '') => edit((p) => patch(p, name, change), tag && `${name}-${tag}`)
+
+/** Changes how a layer looks. When it is a component, all of them change. */
+export const restyleLayer = (screen: string, node: Node, next: Style, on = false) => edit((p) => {
+  const { style, components } = restyle(p.system.components, node, next, on)
+  return {
+    ...p, system: { ...p.system, components },
+    screens: p.screens.map((s) => (s.id === screen ? { ...s, nodes: s.nodes.map((n) => (n.id === node.id ? { ...n, style } : n)) } : s)),
+  }
+})
 
 export function renameComponent(from: string, raw: string): boolean {
   const to = raw.trim().toLowerCase().replace(/\s+/g, '-')

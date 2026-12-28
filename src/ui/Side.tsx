@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { Blocks, ChevronRight, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
 import { openSite, removeSelected } from '../ai.ts'
-import { lookUp } from '../core/library.ts'
-import { actions, condition } from '../core/play.ts'
+import { instances, litLook, lookUp } from '../core/library.ts'
+import { actions, condition, isOn } from '../core/play.ts'
 import { drawn } from '../core/tokens.ts'
-import { ICONS, type Node } from '../core/tree.ts'
+import { ICONS, type Node, type Style } from '../core/tree.ts'
 import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
-import { makeComponent, openComponent } from '../library.ts'
-import { edit, editNode, editScreen, onCanvas, set, use, type Screen } from '../store.ts'
+import { makeComponent, openComponent, restyleLayer } from '../library.ts'
+import { edit, editNode, editScreen, onCanvas, playOf, set, use, type Screen } from '../store.ts'
 import { fit, markLayer } from './Canvas.tsx'
 import { Field, Row } from './controls.tsx'
 import { StyleFields } from './StyleFields.tsx'
@@ -240,57 +240,54 @@ function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names
   const system = useMemo(() => drawn(project.system), [project.system])
   const setNode = (patch: Partial<Node>, tag = '') => editNode(screen.id, node.id, patch, tag && `${node.id}-${tag}`)
   const found = node.use ? lookUp(system.components, node.use) : null
-  const fixed = found && (found.part ? found.look!.style : { ...found.component.style, ...found.look?.style })
+  // A tab that is picked shows its look for that moment, and that is the one to change.
+  const on = use((s) => isOn(node, playOf(screen, s.play))), lit = litLook(found, on)
+  const shown: Style = found ? { ...node.style, ...(found.part ? found.look!.style : { ...found.component.style, ...found.look?.style, ...lit?.style }) } : node.style
+  const uses = found ? project.screens.reduce((n, s) => n + instances(s.nodes, found.component.name).length, 0) : 0
   return (
     <>
-      {node.parent !== '' && (
-        <section className="component-box">
-          <h2>Component</h2>
-          {found ? (
-            <>
-              <button className="wide component-link" onClick={() => openComponent(found.component.name)}><Blocks /> {found.component.name}{found.part && `, ${found.look!.name}`}</button>
-              {!found.part && found.component.variants.length > 0 && (
-                <Row label="Variant">
-                  <select aria-label="Variant" value={found.look?.name ?? ''} onChange={(e) => setNode({ use: e.target.value ? `${found.component.name}/${e.target.value}` : found.component.name })}>
-                    <option value="">Base</option>{found.component.variants.map((v) => <option key={v.name}>{v.name}</option>)}
-                  </select>
-                </Row>
-              )}
-              <p className="hint">Its look is set on the component's page and is the same everywhere.</p>
-            </>
-          ) : <button className="wide" title="Layers that look exactly like this one join it" onClick={() => makeComponent(node)}><Blocks /> Make it a component</button>}
-        </section>
-      )}
       <section>
-        <h2>{node.name || node.id}</h2>
-        {(node.text || ['text', 'button', 'input'].includes(node.kind)) && (
-          <textarea rows={2} aria-label="Text" placeholder="Text" value={node.text} onChange={(e) => setNode({ text: e.target.value }, 'text')} />
-        )}
-        {node.kind !== 'image' && (
+        <div className="row layer-head"><h2 className="clip">{node.name || node.id}</h2>
+          <button className="icon" aria-label="Comment on this layer" title="Comment (M)" onClick={() => markLayer(screen.id, node.id)}><MessageSquarePlus /></button>
+          {node.parent !== '' && <button className="icon" aria-label="Delete layer" title="Delete layer" onClick={removeSelected}><Trash2 /></button>}
+        </div>
+        {found ? (
+          <div className="row component-box">
+            <button className="component-link grow" title="Open its page in the design system" onClick={() => openComponent(found.component.name)}><Blocks /><span className="clip">{found.component.name}{found.part && `, ${found.look!.name}`}</span></button>
+            {!found.part && found.component.variants.length > 0 && (
+              <select aria-label="Variant" title="Variant" value={found.look?.name ?? ''} onChange={(e) => setNode({ use: e.target.value ? `${found.component.name}/${e.target.value}` : found.component.name })}>
+                <option value="">Base</option>{found.component.variants.map((v) => <option key={v.name}>{v.name}</option>)}
+              </select>
+            )}
+          </div>
+        ) : node.parent !== '' && <button className="ghost" title="Layers that look exactly like this one join it" onClick={() => makeComponent(node)}><Blocks /> Make it a component</button>}
+        {uses > 1 && <p className="hint">Changes the look of all {uses}.</p>}
+      </section>
+      <StyleFields kind={found && !found.part ? found.component.kind : node.kind} style={shown} system={system} over={found && !found.part ? { ...found.look?.style, ...lit?.style } : undefined} onChange={(style) => restyleLayer(screen.id, node, style, on)} />
+      <section>
+        <h2>Content</h2>
+        {(node.text || ['text', 'button', 'input'].includes(node.kind)) && <textarea rows={2} aria-label="Text" placeholder="Text" value={node.text} onChange={(e) => setNode({ text: e.target.value }, 'text')} />}
+        {node.kind === 'image' ? (
+          <Row label="Picture">
+            <select aria-label="Picture" value={node.image} onChange={(e) => setNode({ image: e.target.value })}>
+              <option value="">Placeholder</option>{project.refs.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+            </select>
+          </Row>
+        ) : (
           <Row label="Icon">
             <select aria-label="Icon" value={node.icon} onChange={(e) => setNode({ icon: e.target.value })}>
               <option value="">None</option>{ICONS.map((i) => <option key={i}>{i}</option>)}
             </select>
           </Row>
         )}
-        {node.kind === 'image' && (
-          <Row label="Picture">
-            <select aria-label="Picture" value={node.image} onChange={(e) => setNode({ image: e.target.value })}>
-              <option value="">Placeholder</option>{project.refs.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-            </select>
-          </Row>
-        )}
-        <button className="wide" onClick={() => markLayer(screen.id, node.id)}><MessageSquarePlus /> Comment on this layer</button>
       </section>
       <section>
-        <h2>What it does</h2>
-        <textarea rows={2} aria-label="What it does" placeholder="In your own words" value={node.note} onChange={(e) => setNode({ note: e.target.value }, 'note')} />
+        <h2>Prototype</h2>
         <Opens value={node.goTo} names={names} onChange={(goTo) => setNode({ goTo })} />
         <Row label="When used"><Field label="What using it changes" className="grow" placeholder="set tab past" value={node.does} commit={(v) => { if (!actions(v)) return false; setNode({ does: v.trim() }) }} /></Row>
         {node.parent !== '' && <Row label="Only shown if"><Field label="When it is shown" className="grow" placeholder="tab=past" value={node.when} commit={(v) => { if (v.trim() && !condition(v.trim())) return false; setNode({ when: v.trim() }) }} /></Row>}
+        <textarea rows={2} aria-label="What it does" placeholder="What does it do?" value={node.note} onChange={(e) => setNode({ note: e.target.value }, 'note')} />
       </section>
-      <StyleFields kind={found && !found.part ? found.component.kind : node.kind} style={node.style} system={system} fixed={fixed ?? {}} by={node.use} onChange={(style) => setNode({ style })} />
-      {node.parent !== '' && <section><button className="wide" onClick={removeSelected}><Trash2 /> Delete layer</button></section>}
     </>
   )
 }
