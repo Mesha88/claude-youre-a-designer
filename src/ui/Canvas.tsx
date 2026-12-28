@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { Check, Globe, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
-import { addImages, addMark, addSites, askForRule, askForScreen, askWhy, deviceHeight, linksIn, openSite, removeSelected } from '../ai.ts'
+import { addImages, addMark, addSites, askForRule, askWhy, deviceHeight, linksIn, openSite, removeSelected, sendMessage } from '../ai.ts'
 import { addComponents } from '../core/library.ts'
 import { act } from '../core/play.ts'
 import { drawn } from '../core/tokens.ts'
@@ -24,7 +24,7 @@ export function zoomBy(factor: number, at?: { x: number; y: number }) {
   set({ view: { z, x: c.x - ((c.x - view.x) * z) / view.z, y: c.y - ((c.y - view.y) * z) / view.z } })
 }
 
-/** Fits one item, or everything, between the toolbar and the prompt box. */
+/** Fits one item, or everything, below the toolbar. */
 export function fit(id?: string) {
   const canvas = document.querySelector('.canvas')
   const items = [...document.querySelectorAll<HTMLElement>(id ? `[data-item="${id}"]` : '[data-item], .shot-soon')]
@@ -104,7 +104,27 @@ export function Canvas({ children }: { children: ReactNode }) {
   const drafting = job?.draft?.from
 
   // Each step shows different screens, so start with all of them in view.
-  useEffect(() => fit(), [step])
+  useEffect(() => {
+    fit()
+    // A drawn page only has its full height once its frame has loaded.
+    el.current!.querySelectorAll('iframe.wire').forEach((f) => f.addEventListener('load', () => setTimeout(fit, 50), { once: true }))
+  }, [step])
+  // Bring a new page into view while it is being drawn. If nothing comes of it, show what is there.
+  const drawing = job?.draft ? job.started : 0
+  useEffect(() => {
+    if (!drawing) return
+    const { length } = get().project.screens
+    fit('draft')
+    return () => { if (get().project.screens.length === length) showAll() }
+  }, [drawing])
+  // The same goes for a part of the open page that is written below the edge.
+  const writing = use((s) => (s.job?.target === s.target ? s.job.live?.at : undefined))
+  useEffect(() => {
+    const item = document.querySelector<HTMLElement>(`[data-item="${job?.target}"]`), box = writing && item && boxes(item).find((b) => b.id === writing)?.r
+    if (!box) return
+    const { view: v } = get(), below = item.getBoundingClientRect().top + (box.y + box.h) * v.z - el.current!.getBoundingClientRect().bottom + 48
+    if (below > 0) set({ view: { ...v, y: v.y - below } })
+  }, [writing])
 
   useEffect(() => {
     const canvas = el.current!
@@ -128,7 +148,6 @@ export function Canvas({ children }: { children: ReactNode }) {
       }
       if (key === ' ' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setSpace(true) }
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) walk(e.shiftKey ? 'out' : 'in')
-      if (e.key === 'Escape') get().job?.stop()
       if (key === 'v') set({ tool: 'select' })
       if (key === 't' && get().step === 'design') set({ tool: 'try' })
       if (key === 'g' && get().step !== 'mood') set({ outline: !get().outline })
@@ -140,7 +159,8 @@ export function Canvas({ children }: { children: ReactNode }) {
         const { sel, tool: t } = get()
         if (t !== 'select') set({ tool: 'select' })
         else if (sel?.type === 'node') set({ sel: { type: 'screen', id: sel.screen } })
-        else set({ sel: null })
+        else if (sel) set({ sel: null })
+        else get().job?.stop()
       }
     }
     const up = (e: KeyboardEvent) => { if (e.key === ' ') setSpace(false) }
@@ -199,7 +219,7 @@ export function Canvas({ children }: { children: ReactNode }) {
     if (e.button !== 0) return
     const item = at.closest<HTMLElement>('[data-item]') ?? at.closest('[data-label]')?.parentElement?.querySelector<HTMLElement>('[data-item]')
     const id = item?.dataset.item
-    if (!item || !id) return pan(e, () => set({ sel: null, target: '' }))
+    if (!item || !id) return pan(e, () => set({ sel: null }))
     const screen = project.screens.find((s) => s.id === id)
 
     if (tool === 'mark') {
@@ -414,6 +434,8 @@ function Marks({ marks, draft, role }: { marks: Mark[]; draft: Rect | null; role
 
 function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
   const box = useRef<HTMLDivElement>(null)
+  // The browser would scroll the canvas itself to get to the text box.
+  useLayoutEffect(() => box.current!.querySelector('textarea')?.focus({ preventScroll: true }), [mark.id])
   const [step, target, screens, job] = [use((s) => s.step), use((s) => s.target), use((s) => s.project.screens), use((s) => s.job)]
   const connected = use((s) => !!s.status?.connected)
   const ready = useReady()
@@ -421,7 +443,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
   const design = screen?.stage === 'styled'
   const rule = design && mark.scope === 'rule'
   const done = () => set({ sel: null })
-  // Brings the note into view when it opens past the edge or behind the prompt box.
+  // Brings the note into view when it opens past the edge or behind a message.
   useLayoutEffect(() => {
     const [b, c] = [box.current!.getBoundingClientRect(), document.querySelector('.canvas')!.getBoundingClientRect()]
     const floor = Math.min(c.bottom, document.querySelector('.dock')?.getBoundingClientRect().top ?? c.bottom) - 16
@@ -446,7 +468,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
         </div>
       )}
       <textarea
-        autoFocus rows={3} value={mark.note} aria-label={`Note for comment ${mark.label}`}
+        rows={3} value={mark.note} aria-label={`Note for comment ${mark.label}`}
         placeholder={rule ? 'Such as: buttons are 12px apart' : role === 'change' ? 'What should change here?' : 'What do you like about it? (optional)'}
         onChange={(e) => editMark(mark.id, { note: e.target.value }, `note-${mark.id}`)}
         onKeyDown={(e) => {
@@ -454,11 +476,11 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() }
         }}
       />
-      {rule && <p className="hint">{connected ? 'Saved on the component\'s page, applied to every design, and followed from now on.' : 'The AI is not connected. The rule is saved on the component\'s page, where you set the values yourself.'}</p>}
+      {rule && !connected && <p className="hint">The AI is not connected. The rule is saved on the component's page, where you set the values yourself.</p>}
       <div className="mark-actions">
         <button className="icon" aria-label="Remove comment" title="Remove comment" onClick={removeSelected}><Trash2 /></button>
         <span className="grow" />
-        {!rule && role === 'change' && target === mark.item && <button disabled={!ready || !mark.note.trim()} onClick={() => void askForScreen('', screen!.width)}>Change it now</button>}
+        {!rule && role === 'change' && target === mark.item && <button disabled={!ready || !mark.note.trim()} onClick={() => void sendMessage({ text: '', step, target, part: '', width: screen!.width })}>Change it now</button>}
         {rule ? <button className="primary" disabled={!mark.note.trim() || !!job} onClick={() => void send()}>{connected ? 'Add rule' : 'Write it down'}</button> : <button onClick={done}>Done</button>}
       </div>
     </div>
@@ -477,7 +499,7 @@ function Why({ mark, done }: { mark: Mark; done: () => void }) {
   return (
     <>
       <strong>{mark.label}: you like this</strong>
-      <textarea autoFocus rows={2} value={mark.note} aria-label={`Note for comment ${mark.label}`} placeholder="What do you like about it? (optional)"
+      <textarea rows={2} value={mark.note} aria-label={`Note for comment ${mark.label}`} placeholder="What do you like about it? (optional)"
         onChange={(e) => editMark(mark.id, { note: e.target.value }, `note-${mark.id}`)}
         onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); done() } }} />
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (ready && ask.trim()) void askWhy(mark, ask.trim()) }}>

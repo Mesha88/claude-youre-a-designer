@@ -124,7 +124,6 @@ a.icon:hover { background: var(--control); color: var(--ink); }
 .count { display: flex; align-items: center; gap: var(--s1); margin-left: auto; }
 .count .num { width: 2.5rem; text-align: center; }
 .swatch { width: 1rem; height: 1rem; flex-shrink: 0; border-radius: 0.1875rem; border: 1px solid #ffffff40; }
-.how { display: grid; gap: var(--s3); color: var(--ink-2); line-height: 1.5; }
 .issue { justify-content: flex-start; align-items: flex-start; gap: var(--s2); padding-inline: 0; background: none; text-align: left; white-space: normal; color: var(--ink-2); }
 .fatal { max-width: 34rem; margin: 20vh auto; display: grid; gap: var(--s3); font-size: var(--t3); }
 
@@ -469,8 +468,7 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .link-box input { background: none; border-color: transparent !important; font-size: var(--t3); }
 .link-box input:focus-visible { outline: 0; }
 .dock.over-page { position: fixed; left: 50%; }
-.composer-foot { display: flex; align-items: center; gap: var(--s1); }
-.composer-foot select { max-width: 12rem; }
+.composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
 .composer-foot button { padding-block: 0.375rem; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s1); max-height: 7rem; overflow: auto; }
 .chip { display: inline-flex; align-items: center; border-radius: 0.5625rem; background: var(--control); max-width: 16rem; }
@@ -487,6 +485,27 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 .clock { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .spinner { width: 0.875rem; height: 0.875rem; border-radius: 50%; border: 2px solid var(--control-hover); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { rotate: 1turn; } }
+
+/* ---------- assistant ---------- */
+.workspace:has(> .with-chat) { grid-template-columns: 15rem minmax(0, 1fr) 20rem; }
+.with-chat { display: flex; flex-direction: column; }
+.with-chat > :not(.assistant) { flex: none; }
+/* The talk takes the room that is left. With a lot above it, the whole panel scrolls. */
+.panel.right .assistant { flex: 1 0 18rem; min-height: 0; display: flex; flex-direction: column; gap: 0; padding: 0; }
+.panel.right .assistant[hidden] { display: none; }
+.said { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--control-hover) transparent; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4); font-size: 0.8125rem; line-height: 1.5; }
+.said > :first-child { margin-top: auto; }
+.said p { max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; animation: say 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.said p[data-who='you'] { align-self: flex-end; padding: var(--s2) var(--s3); border-radius: var(--r2) var(--r2) 0.1875rem var(--r2); background: var(--control); }
+.said p[data-who='ai'] { color: var(--ink-2); }
+.said p button { margin: var(--s1) 0 0 calc(var(--s2) * -1); display: flex; font-size: var(--t2); }
+@keyframes say { from { opacity: 0; transform: translateY(0.375rem); } }
+.said .job { padding: 0; background: none; box-shadow: none; }
+.assistant .composer { flex: none; position: sticky; bottom: var(--s3); margin: 0 var(--s3) var(--s3); background: var(--control); box-shadow: 0 0 0 var(--s3) var(--panel); }
+.assistant .chip { background: var(--panel); }
+.assistant .composer textarea { padding: var(--s1); font-size: 0.8125rem; }
+.assistant .composer-foot button:not(.primary) { background: var(--panel); }
+.composer .send { padding: 0.375rem; border-radius: 0.5625rem; }
 
 /* ---------- layer options ---------- */
 .layer-head h2 { flex: 1; }
@@ -606,6 +625,7 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
 @media (max-width: 75rem) {
   .system, .workspace { grid-template-columns: 12rem minmax(0, 1fr) 15rem; }
   .system { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
+  .workspace:has(> .with-chat) { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
   .topbar-next { max-width: 11rem; }
   .nav { gap: var(--s1); }
   .ramp { grid-template-columns: 5rem minmax(0, 1fr); }

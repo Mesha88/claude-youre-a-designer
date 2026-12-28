@@ -333,7 +333,7 @@ test('a design reacts: tabs, dialogs, filters and toggles', () => {
 test('a borrowed part of another screen and of a picture both reach the AI, before the screen to change', () => {
   const nodes = SAMPLE.nodes
   const content = userContent({
-    mode: 'change', stage: 'styled', system: S, brief: '', direction: '', controls: [], width: 1440, instruction: 'Use B and C on A', refs: [], others: [],
+    mode: 'change', stage: 'styled', system: S, brief: '', direction: '', controls: [], width: 1440, instruction: 'Use B and C on A', earlier: [{ who: 'you', text: 'Bigger title' }, { who: 'ai', text: 'The title is 32px now.' }], refs: [], others: [],
     screen: { name: 'Trips', nodes, html: '' }, area: ['trip-1'],
     highlights: [
       { label: 'A', role: 'change', note: '', from: 'the screen "Trips"', nodes: nodes.filter((n) => n.id === 'trip-1') },
@@ -347,6 +347,7 @@ test('a borrowed part of another screen and of a picture both reach the AI, befo
   assert.match((content[b + 1] as { text: string }).text, /^\{"id":"trip-2"/)
   assert.deepEqual(content[c + 1], { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'QUJD' } })
   assert.ok(find('Only layers inside trip-1 can change') > screen)
+  assert.ok(find('They: Bigger title\nYou: The title is 32px now.') > screen, 'a chat goes on where it was')
 })
 
 const paletteOf = (key: string, base = '#ffffff', count = USUAL): Palette => {

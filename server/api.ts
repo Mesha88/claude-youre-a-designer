@@ -155,17 +155,19 @@ async function design(req: ScreenRequest, send: Send<ScreenEvent>, signal: Abort
     },
     read: (text) => {
       const answer = JSON.parse(text) as { name?: string; summary: string; components: WireComponent[]; remove?: string[]; nodes: (WireNode | Upsert)[] }
+      const onlyAnswered = req.mode === 'change' && !answer.nodes.length && !answer.remove?.length
+      if (onlyAnswered) return { name: '', summary: answer.summary, ignored: 0, components: [], nodes: [] }
       const { nodes, ignored } = req.mode === 'change'
         ? applyPatch(req.screen!.nodes, { remove: answer.remove ?? [], nodes: answer.nodes as Upsert[] }, req.area)
         : { nodes: answer.nodes.map(fromWire), ignored: 0 }
       const added = answer.components.map(readComponent).filter((c) => instances(nodes, c.name).length && !req.system.components.some((x) => x.name === c.name))
       return { name: answer.name, summary: answer.summary, ignored, components: added, nodes: clean(keepFunction(req.controls, nodes)) }
     },
-    problems: ({ nodes, components }) => [
+    problems: ({ nodes, components, summary }) => (req.mode === 'change' && !nodes.length ? (summary ? [] : ['It changes nothing and says nothing.']) : [
       ...componentProblems(components),
       ...check(nodes, drawn(addComponents(req.system, components)), names, req.refs.map((r) => r.id)).filter((i) => i.hard).map((i) => i.text),
       ...lostFunction(req.controls, nodes).map((c) => `The control "${c.id}" from the prototype is missing.`),
-    ],
+    ]),
   }, send, signal)
   send({ t: 'done', name: req.screen?.name ?? (done.name || 'Screen'), summary: done.summary, nodes: done.nodes, html: '', components: done.components, ignored: done.ignored })
 }
@@ -185,9 +187,10 @@ async function sketch(req: ScreenRequest, send: Send<ScreenEvent>, signal: Abort
       const [, name = '', did = ''] = text.match(HEAD) ?? []
       return { name: name.trim(), did: did.trim(), html: text.replace(HEAD, '').replace(/```\s*$/, '').trim() }
     },
-    problems: ({ name, html }) => [
+    problems: ({ name, did, html }) => [
       ...(name ? [] : ['The first line has to be the comment with name and did.']),
-      ...(/<\w/.test(html) ? [] : ['There is no markup in it.']),
+      // A question about the page is answered in the first line, without any markup.
+      ...(/<\w/.test(html) || (req.mode === 'change' && did && !html) ? [] : ['There is no markup in it.']),
     ],
   }, send, signal)
   send({ t: 'done', name: req.screen?.name ?? done.name, summary: done.did || 'Done.', nodes: [], html: done.html, components: [], ignored: 0 })

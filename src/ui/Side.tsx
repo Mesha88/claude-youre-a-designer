@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, Plus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
 import { openSite, removeSelected } from '../ai.ts'
 import { instances, litLook, lookUp } from '../core/library.ts'
 import { actions, condition, isOn } from '../core/play.ts'
@@ -8,12 +8,13 @@ import { ICONS, type Node, type Style } from '../core/tree.ts'
 import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
 import { makeComponent, openComponent, restyleLayer } from '../library.ts'
-import { edit, editNode, editScreen, get, onCanvas, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
+import { aside, edit, editNode, editScreen, get, onCanvas, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
+import { Assistant } from './Assistant.tsx'
 import { fit, markLayer } from './Canvas.tsx'
 import { Field, Row } from './controls.tsx'
 import { StyleFields } from './StyleFields.tsx'
 
-export const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
+const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
 
 /** Everything that was pointed at, with the comments in full. */
 export function Marks() {
@@ -51,9 +52,8 @@ export function LayersPanel() {
   const order = (s: Screen) => project.screens.findIndex((x) => x.id === (project.screens.some((w) => w.id === s.from) ? s.from : s.id))
   return (
     <nav className="panel left" aria-label="Screens and layers">
-      {step !== 'mood' && !screens.length && <p className="hint">Pages you make show up here.</p>}
       {step === 'mood' && !refs.length && !sites.length && <p className="hint">Sites and pictures you add show up here.</p>}
-      {screens.length > 0 && (
+      {step !== 'mood' && (
         <section>
           <h2>Pages</h2>
           {screens.toSorted((a, b) => order(a) - order(b)).map((s) => (
@@ -61,6 +61,7 @@ export function LayersPanel() {
               {step === 'design' && (s.stage === 'styled' ? <Check className="good" aria-label="Designed" /> : <CircleDashed aria-label="Not designed yet" />)}<span className="clip">{s.name}</span>
             </button>
           ))}
+          {step === 'prototype' && <button className="nav" aria-current={!target} onClick={() => set({ sel: null, target: '' })}><Plus /> New page</button>}
         </section>
       )}
       {sites.length > 0 && (
@@ -141,77 +142,60 @@ function renamePage(page: Screen, raw: string) {
   })) }))
 }
 
-export function Inspector() {
-  const project = use((s) => s.project)
-  const sel = use((s) => s.sel)
-  const target = use((s) => s.target)
-  const job = use((s) => s.job)
-  const step = use((s) => s.step)
-  const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : sel?.type === 'screen' ? sel.id : target))
-  const picked = sel?.type === 'node' && screen ? sel.id : ''
-  const path = useMemo(() => (screen && picked ? pathTo(layersOf(screen), picked) : []), [screen, picked])
-  const issues = useMemo(() => (screen ? issuesOf(screen, project) : []), [screen, project])
-  if (sel?.type === 'ref') return <aside className="panel right"><Selected /><Marks /></aside>
-
-  const how = (
+/** The page the assistant is on. */
+function PageRow({ screen }: { screen: Screen }) {
+  const busy = use((s) => worksOn(s.job, screen.id)), drawn = use((s) => s.project.screens.some((d) => d.id === screen.from))
+  const what = screen.stage === 'styled' && drawn ? 'Delete this design. The drawing stays.' : 'Delete page'
+  return (
     <section>
-      <h2>{step === 'design' ? 'How to steer the design' : 'How to prototype'}</h2>
-      <ul className="how">
-        {step === 'design' ? (
-          <>
-            <li>Pick a prototype screen and press Design it.</li>
-            <li>Point at a design to see its groups, click to pick one. <kbd>Shift</kbd> <kbd>Enter</kbd> goes one group out, <kbd>G</kbd> shows all edges.</li>
-            <li>Press <kbd>M</kbd> and click or draw to comment. <b>One time</b> changes this screen, <b>Rule</b> changes the design system.</li>
-            <li>Press <kbd>T</kbd> to try tabs, dialogs and hover right here.</li>
-          </>
-        ) : (
-          <>
-            <li>Describe one screen in the box below.</li>
-            <li>Click any part to see and change what it does.</li>
-            <li>Press <kbd>M</kbd> and click or draw to comment on one part.</li>
-            <li>Press Play to use it for real.</li>
-          </>
-        )}
-      </ul>
+      <fieldset disabled={busy} className="row">
+        <Field label="Page name" className="grow" value={screen.name} commit={(name) => renamePage(screen, name)} />
+        <Devices value={screen.width} onChange={(width) => editScreen(screen.id, { width })} />
+        <button className="icon" aria-label={what} title={what} onClick={() => { set({ sel: { type: 'screen', id: screen.id } }); removeSelected() }}><Trash2 /></button>
+      </fieldset>
     </section>
   )
-  if (!screen) return <aside className="panel right"><Marks />{how}</aside>
+}
 
+const Devices = ({ value, onChange }: { value: number; onChange: (width: number) => void }) => (
+  <select aria-label="Page width" title="Page width" value={value} onChange={(e) => onChange(Number(e.target.value))}>
+    {DEVICES.map(([w, n]) => <option key={w} value={w}>{n}</option>)}
+  </select>
+)
+
+/** The assistant, or everything about the layer that is picked. */
+export function Inspector() {
+  const { project, sel, target, step, job } = { project: use((s) => s.project), sel: use((s) => s.sel), target: use((s) => s.target), step: use((s) => s.step), job: use((s) => s.job) }
+  const hidden = use(aside)
+  const [width, setWidth] = useState(0)
+  const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : target))
+  const picked = sel?.type === 'node' ? sel.id : ''
+  const node = screen?.nodes.find((n) => n.id === picked)
+  const path = useMemo(() => (screen && picked ? pathTo(layersOf(screen), picked) : []), [screen, picked])
+  const issues = useMemo(() => (screen ? issuesOf(screen, project) : []), [screen, project])
   // Links lead to the page, whether it is designed already or not.
-  const names = pagesOf(project, screen.stage === 'styled' ? 'design' : 'prototype').filter((s) => s.id !== screen.id).map((s) => s.name)
-  const what = screen.stage === 'styled' && project.screens.some((s) => s.id === screen.from) ? 'Delete this design. The drawing stays.' : 'Delete page'
-  const node = screen.nodes.find((n) => n.id === picked)
+  const pages = pagesOf(project, step), names = pages.filter((s) => s.id !== screen?.id).map((s) => s.name)
+  // A new page is as wide as the others, until something else is picked for it.
+  const fresh = width || pages[0]?.width || 1440
   return (
-    <aside className="panel right">
-      {path.length > 0 && <Path path={path} screen={screen} />}
-      <fieldset disabled={worksOn(job, screen.id)}>
-        {node ? <NodeEditor key={node.id} screen={screen} node={node} names={names} />
-          : picked && screen.stage === 'wire' ? <ElementEditor key={picked} screen={screen} id={picked} names={names} />
-            : (
+    <aside className="panel right with-chat">
+      {path.length > 0 && <Path path={path} screen={screen!} />}
+      {node && screen ? <fieldset disabled={worksOn(job, screen.id)}><NodeEditor key={node.id} screen={screen} node={node} names={names} /></fieldset>
+        : sel?.type === 'ref' ? <Selected /> : (
+          <>
+            {screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>}
+            {screen?.stage === 'wire' && picked && <fieldset disabled={worksOn(job, screen.id)}><ElementEditor key={picked} screen={screen} id={picked} names={names} /></fieldset>}
+            {issues.length > 0 && (
               <section>
-                <h2>Page</h2>
-                <Row label="Name"><Field label="Page name" className="grow" value={screen.name} commit={(name) => renamePage(screen, name)} /></Row>
-                <Row label="Width">
-                  <select aria-label="Page width" value={screen.width} onChange={(e) => editScreen(screen.id, { width: Number(e.target.value) })}>
-                    {DEVICES.map(([w, n]) => <option key={w} value={w}>{n}, {w}</option>)}
-                  </select>
-                </Row>
-                <button className="wide" onClick={() => { set({ sel: { type: 'screen', id: screen.id } }); removeSelected() }}><Trash2 /> {what}</button>
+                <h2>To look at</h2>
+                {issues.slice(0, 5).map((i, k) => <button key={k} className="issue" onClick={() => i.node && pick(screen!, i.node)}><TriangleAlert className={i.hard ? 'bad' : 'warn'} />{i.text}</button>)}
+                {issues.length > 5 && <p className="hint">And {issues.length - 5} more.</p>}
               </section>
             )}
-      </fieldset>
-      {(screen.stage === 'styled' || issues.length > 0) && (
-        <section>
-          <h2>Check</h2>
-          {!issues.length && <p className="hint">Every value comes from your system.</p>}
-          {issues.slice(0, 20).map((i, k) => (
-            <button key={k} className="issue" onClick={() => i.node && pick(screen, i.node)}><TriangleAlert className={i.hard ? 'bad' : 'warn'} />{i.text}</button>
-          ))}
-          {issues.length > 20 && <p className="hint">And {issues.length - 20} more.</p>}
-        </section>
-      )}
+          </>
+        )}
       <Marks />
-      {!sel && how}
+      <Assistant hidden={hidden} width={fresh} />
     </aside>
   )
 }

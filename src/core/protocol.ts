@@ -24,6 +24,9 @@ export interface Highlight {
   jpeg?: string
 }
 
+/** What was said in a chat before, oldest first. */
+export interface Line { who: 'you' | 'ai'; text: string }
+
 export interface ScreenRequest {
   /** new: from a description. design: final look for a prototype screen. change: edit a screen. */
   mode: 'new' | 'design' | 'change'
@@ -34,6 +37,7 @@ export interface ScreenRequest {
   direction: string
   width: number
   instruction: string
+  earlier: Line[]
   screen: Sheet | null
   /** What people can use on the prototype. The design has to keep all of it. */
   controls: Control[]
@@ -52,6 +56,7 @@ export type ScreenEvent =
   | { t: 'draft'; nodes: Node[]; components: Component[]; at: string }
   | { t: 'html'; html: string }
   | Retry
+  /** A change without layers and without HTML is only an answer to a question. */
   | { t: 'done'; name: string; summary: string; nodes: Node[]; html: string; /** New ones this screen brought along. */ components: Component[]; ignored: number }
   | Failure
 

@@ -4,7 +4,7 @@ import { checkStatus, edit, go, openProject, redo, route, undo, use, type StepId
 import { BriefStep } from './BriefStep.tsx'
 import { BuildStep } from './Build.tsx'
 import { Canvas, useHistoryKeys } from './Canvas.tsx'
-import { Composer, Notice, Toolbar } from './Composer.tsx'
+import { Dock, Notice, Toolbar } from './Composer.tsx'
 import { Field } from './controls.tsx'
 import { MoodStep } from './Mood.tsx'
 import { Next, NextPlace } from './parts.tsx'
@@ -92,7 +92,7 @@ function Editor() {
         <div className="workspace">
           <LayersPanel />
           <Next>{step === 'prototype' ? <NextStep to="brief" name="brief" why={why.brief} /> : <NextStep to="build" name="build" why={why.build} />}</Next>
-          <Canvas><Toolbar /><Composer /></Canvas>
+          <Canvas><Toolbar /><Dock /></Canvas>
           <Inspector />
         </div>
       )}

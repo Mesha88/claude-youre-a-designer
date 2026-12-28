@@ -31,6 +31,8 @@ export interface Mark {
   /** The last question about it and what the AI said. */
   ask: string; answer: string
 }
+/** One message to or from the assistant. about: the id of a page, or "design" for the design step. */
+export interface Said { about: string; who: 'you' | 'ai'; text: string }
 export interface Project {
   name: string
   /** What the person wants to make, in their own words. */
@@ -40,7 +42,7 @@ export interface Project {
   taste: (Taste & { of: string; said: string[] }) | null
   /** The one the person approved. */
   direction: Direction | null
-  system: System; screens: Screen[]; brief: string
+  system: System; screens: Screen[]; chat: Said[]; brief: string
   stack: string; plan: Plan | null
   /** Name of the folder the code goes into, set when building starts. */
   folder: string
@@ -51,11 +53,16 @@ export type StepId = 'mood' | 'system' | 'prototype' | 'brief' | 'design' | 'bui
 export type Tool = 'select' | 'mark' | 'try' | 'pan'
 export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string } | { type: 'node'; screen: string; id: string } | null
 
+/** A message to the assistant, with everything it was about when it was sent. target: null is the page that is being drawn, '' a new one. */
+export interface Ask { text: string; step: StepId; target: string | null; /** The one part it is about. */ part: string; /** How wide a new page gets. */ width: number }
+
 export interface Job {
   kind: 'screen' | 'rule' | 'brief' | 'why' | 'taste' | 'roles' | 'plan' | 'build'
   /** What is being changed, if anything: a screen, or the highlight a question is about. */
   target: string
   label: string
+  /** The message it answers, and the chat that message is in. */
+  said: string; about: string
   started: number
   layers: number
   draft: (Omit<Screen, 'id'> & { components: Component[] }) | null
@@ -83,12 +90,14 @@ export interface State {
   /** What was clicked open on each screen while trying it. */
   play: Record<string, Play>
   sel: Selection
-  /** The screen the prompt box will change. '' means a new screen. */
+  /** The page the assistant will change. '' means a new page. */
   target: string
   /** References left out of the next request. */
   off: string[]
   view: { x: number; y: number; z: number }
   job: Job | null
+  /** Messages that wait for the one before, and what is typed but not sent. */
+  line: Ask[]; typed: string
   /** Websites that are being opened right now. */
   opening: string[]
   proposal: Proposal | null
@@ -101,11 +110,11 @@ export interface State {
 
 const EMPTY: Project = {
   name: 'Untitled project', idea: '', sites: [], refs: [], marks: [], taste: null, direction: null,
-  system: DEFAULT_SYSTEM, screens: [], brief: '', stack: '', plan: null, folder: '',
+  system: DEFAULT_SYSTEM, screens: [], chat: [], brief: '', stack: '', plan: null, folder: '',
 }
 const FRESH = {
   project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', off: [], view: { x: 80, y: 96, z: 0.5 },
-  job: null, opening: [], proposal: null, notice: null, save: 'loading', error: '',
+  job: null, line: [], typed: '', opening: [], proposal: null, notice: null, save: 'loading', error: '',
 } satisfies Partial<State>
 
 let state: State = { ...FRESH, id: '', cards: null, status: null }
@@ -139,11 +148,15 @@ export function edit(change: (p: Project) => Project, tag = '') {
   scheduleSave()
 }
 
+/** The open page, or its drawing if the page isn't in this version of the project. */
+const openIn = (p: Project) =>
+  [state.target, state.project.screens.find((s) => s.id === state.target)?.from].find((id) => p.screens.some((s) => s.id === id)) ?? ''
+
 export function undo() {
   const project = state.past.at(-1)
   if (!project) return
   lastTag = ''
-  set({ project, past: state.past.slice(0, -1), future: [state.project, ...state.future], notice: null })
+  set({ project, target: openIn(project), past: state.past.slice(0, -1), future: [state.project, ...state.future], notice: null })
   scheduleSave()
 }
 
@@ -151,7 +164,7 @@ export function redo() {
   const [project, ...future] = state.future
   if (!project) return
   lastTag = ''
-  set({ project, past: [...state.past, state.project], future })
+  set({ project, target: openIn(project), past: [...state.past, state.project], future })
   scheduleSave()
 }
 
@@ -187,6 +200,11 @@ export function onCanvas(p: Project, step: StepId) {
   const ids = new Set([...refs, ...screens].map((i) => i.id))
   return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
 }
+
+export const chatNow = (s: State) => (s.step === 'design' ? 'design' : s.target)
+
+/** Whether something picked on the canvas has the right panel to itself: a picture, or a layer of a design with all its settings. */
+export const aside = (s: State) => s.sel?.type === 'ref' || (s.step === 'design' && s.sel?.type === 'node')
 
 /** Opens a step on the page that was open before, which is its design in the design step and its drawing everywhere else. */
 export function go(step: StepId) {

@@ -182,6 +182,8 @@ export function userContent(req: ScreenRequest): Block[] {
     out.push(text(`Highlight ${h.label}: change this part of the screen (${what}).${h.note ? ` Comment: ${h.note}` : ''}`))
   }
 
+  if (req.earlier.length) out.push(text(`What was said in this chat before, oldest first:\n${req.earlier.map((l) => `${l.who === 'you' ? 'They' : 'You'}: ${l.text}`).join('\n')}`))
+
   const size = `The screen is ${req.width}px wide.`
   const picked = req.area && !req.highlights.some((h) => h.role === 'change') ? `They selected ${req.area.join(', ')} and wrote: ` : ''
   const ask = req.instruction ? `\n${picked}${req.instruction}` : ' Follow the comments on the highlights.'
@@ -195,7 +197,9 @@ export function userContent(req: ScreenRequest): Block[] {
 
 Send only the elements that change, at the top level of your answer. Each one is complete, keeps its id and replaces the one on the screen. Pick the smallest element that holds the change. To add something, send the element it goes into with the new part inside. To delete an element, send it empty with data-remove. ${req.area
       ? `Only ${req.area.map((id) => `#${id}`).join(', ')}, what is inside, and scripts can change. Anything else is ignored.`
-      : 'An element with a new id goes right after the one you send before it.'} Scripts have ids too and work the same way. When a change affects what a script does, send that script as well.`))
+      : 'An element with a new id goes right after the one you send before it.'} Scripts have ids too and work the same way. When a change affects what a script does, send that script as well.
+
+If they only ask something, change nothing: answer in "did" of the first line, in one to three plain sentences, and send nothing after it.`))
   } else {
     out.push(text(`${size} Change the screen "${req.screen!.name}".${ask}
 
@@ -203,7 +207,8 @@ Return only what changes:
 - nodes: layers to add or update. Reusing an id updates that layer, and you must send all its fields. A new id adds a layer under its parent.
 - after: "keep" to leave a layer where it is (a new layer goes last), "" to put it first, or the id of the sibling it follows.
 - remove: ids to delete, together with everything inside them.
-${req.area ? `Only layers inside ${req.area.join(', ')} can change. Anything else you send is ignored.` : 'Leave parts the request does not mention untouched.'}`))
+${req.area ? `Only layers inside ${req.area.join(', ')} can change. Anything else you send is ignored.` : 'Leave parts the request does not mention untouched.'}
+If they only ask something, change nothing: answer in summary, in one to three plain sentences, and leave the lists empty.`))
   }
   return out
 }

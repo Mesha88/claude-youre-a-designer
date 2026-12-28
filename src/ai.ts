@@ -8,7 +8,7 @@ import { directionText } from './core/taste.ts'
 import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { makeSpec } from './spec.tsx'
-import { boardOf, edit, editMark, get, newId, onCanvas, say, set, undo, worksOn, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { boardOf, edit, editMark, get, newId, onCanvas, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -57,7 +57,7 @@ const patchJob = (patch: Partial<Job>) => { const { job } = get(); if (job) set(
 async function run(job: Pick<Job, 'kind' | 'label'> & Partial<Job>, work: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
   if (get().job) return false
   const stop = new AbortController()
-  set({ notice: null, job: { target: '', started: Date.now(), layers: 0, draft: null, live: null, text: '', ...job, stop: () => stop.abort() } })
+  set({ notice: null, job: { target: '', said: '', about: '', started: Date.now(), layers: 0, draft: null, live: null, text: '', ...job, stop: () => stop.abort() } })
   try {
     await work(stop.signal)
     return true
@@ -281,8 +281,7 @@ type Content = { nodes: Node[]; html: string; components?: Component[] }
 
 export function addScreen(name: string, stage: Screen['stage'], width: number, { components = [], ...content }: Content, from?: Screen, usedMarks = new Set<string>()) {
   const id = newId()
-  edit((p) => ({ ...p, system: addComponents(p.system, components), marks: p.marks.filter((m) => !usedMarks.has(m.id)), screens: [...p.screens, { id, name: uniqueName(p, name, from), stage, width, ...content, from: from?.id ?? '', ...place(p, stage, width, from) }] }))
-  set({ sel: { type: 'screen', id }, target: id })
+  edit((p) => ({ ...p, system: addComponents(p.system, components), marks: p.marks.filter((m) => !usedMarks.has(m.id)), screens: [...p.screens, { id, name: uniqueName(p, name, from), stage, width, ...content, from: from?.id ?? '', ...place(p, stage, width, from) }] }), id)
   return id
 }
 
@@ -290,29 +289,40 @@ const toSheet = ({ name, nodes, html }: Screen): Sheet => ({ name, nodes, html }
 
 const isRoot = (s: Screen, id: string) => s.stage === 'styled' && root(s.nodes)?.id === id
 
-/** Runs one request on the prompt box's current target. Resolves true when the canvas changed. */
-export async function askForScreen(instruction: string, width: number): Promise<boolean> {
-  const { project: p, target, step, off, sel } = get()
+/** Adds a message and its answer. The tag joins them with the change they are about into one undo step. */
+const chat = (about: string, you: string, ai: string, tag: string) =>
+  edit((p) => ({ ...p, chat: [...p.chat, { about, who: 'you', text: you }, { about, who: 'ai', text: ai }] }), tag)
+
+/** How many messages the AI gets to read again, so "a bit more" means something. */
+const REMEMBERED = 10
+
+/** Runs one request. Resolves true when it was answered. */
+async function askForScreen({ text: instruction, target: to, step, part, width }: Ask): Promise<boolean> {
+  const { project: p, off } = get(), target = to ?? ''
   const screen = p.screens.find((s) => s.id === target)
   const design = step === 'design' && screen?.stage === 'wire'
   const mode: ScreenRequest['mode'] = !screen ? 'new' : design ? 'design' : 'change'
   const stage = step === 'design' ? 'styled' : 'wire'
   const { refs, marks: all } = onCanvas(p, step)
   // Rules are sent on their own, so they never turn into a change to one screen.
-  const marks = all.filter((m) => m.scope === 'once')
+  // A page that gets its design only takes its own, so the comments on the others are still there for them.
+  const marks = all.filter((m) => m.scope === 'once' && (!design || m.item === target || refs.some((r) => r.id === m.item)))
   const w = screen?.width ?? width
+  const said = [instruction, ...marks.filter((m) => m.note.trim()).map((m) => `${m.label}: ${m.note}`)].filter(Boolean).join('\n') || `Design ${screen?.name}`
+  const about = step === 'design' ? 'design' : target
 
   return run({
-    kind: 'screen', target: mode === 'change' ? target : '',
-    label: mode === 'change' ? `Changing ${screen!.name}` : design ? `Designing ${screen!.name}` : 'Drawing a new screen',
-    draft: mode === 'change' ? null : { name: screen?.name ?? 'New screen', from: design ? target : '', stage, width: w, nodes: [], html: '', components: [], ...place(p, stage, w, design ? screen : undefined) },
+    kind: 'screen', target: mode === 'change' ? target : '', said, about,
+    label: mode === 'change' ? `Changing ${screen!.name}` : design ? `Designing ${screen!.name}` : 'Drawing the page',
+    draft: mode === 'change' ? null : { name: screen?.name ?? 'New page', from: design ? target : '', stage, width: w, nodes: [], html: '', components: [], ...place(p, stage, w, design ? screen : undefined) },
   }, async (signal) => {
-    const noted = mode === 'change' ? marks.filter((m) => m.item === target).flatMap((m) => m.nodes) : []
-    // Without a comment, the selected layer is what the message is about.
-    const marked = noted.length || mode !== 'change' || sel?.type !== 'node' || sel.screen !== target || isRoot(screen!, sel.id) ? noted : [sel.id]
+    // Comments on their own only change what they sit on. A message along with them can be about the whole page.
+    const noted = mode === 'change' && !instruction ? marks.filter((m) => m.item === target).flatMap((m) => m.nodes) : []
+    const marked = part && mode === 'change' && !isRoot(screen!, part) ? [part] : noted
     const area = !marked.length ? [] : stage === 'wire' ? outer(screen!.html, marked).ids : topmost(screen!.nodes, marked)
     const body: ScreenRequest = {
       mode, stage, system: p.system, brief: p.brief, direction: directionText(p.direction), width: w, instruction,
+      earlier: about ? p.chat.filter((c) => c.about === about).slice(-REMEMBERED).map(({ who, text }) => ({ who, text })) : [],
       highlights: await highlightsFor(p, target, marks),
       refs: refs.filter((r) => !off.includes(r.id)).map((r) => ({ id: r.id, name: r.name, jpeg: strip(r.src) })),
       screen: screen ? toSheet(screen) : null, controls: design ? controlsIn(screen.html) : [],
@@ -337,33 +347,61 @@ export async function askForScreen(instruction: string, width: number): Promise<
     const result = done as Extract<ScreenEvent, { t: 'done' }> | null
     if (!result) throw new Error(CUT)
 
-    let { html, ignored } = result
-    if (stage === 'wire' && mode === 'change') {
+    let { html, ignored } = result, changed = target
+    const onlyAnswered = mode === 'change' && !html && !result.nodes.length
+    if (onlyAnswered) { /* the page stays as it is */ } else if (stage === 'wire' && mode === 'change') {
       const swapped = swap(screen!.html, html, body.area)
       if (!swapped.swapped) throw new Error('The answer changed nothing you pointed at, so the screen stays as it was. Try again.')
       ;({ html, ignored } = swapped)
     } else if (html) html = tidy(html)
 
-    const sent = new Set(marks.map((m) => m.id))
-    if (mode === 'change') {
+    // A question leaves the comments alone, unless they were the question.
+    const sent = new Set(marks.filter((m) => !onlyAnswered || (!instruction && m.item === target)).map((m) => m.id))
+    if (onlyAnswered) {
+      if (sent.size) edit((q) => ({ ...q, marks: q.marks.filter((m) => !sent.has(m.id)) }), target)
+    } else if (mode === 'change') {
       edit((q) => ({
         ...q,
         system: addComponents(q.system, result.components),
         screens: q.screens.map((s) => (s.id === target ? { ...s, nodes: result.nodes, html } : s)),
         marks: q.marks.filter((m) => !sent.has(m.id)),
-      }))
+      }), target)
     } else {
-      addScreen(result.name, stage, w, { nodes: result.nodes, html, components: result.components }, design ? screen : undefined, sent)
+      changed = addScreen(result.name, stage, w, { nodes: result.nodes, html, components: result.components }, design ? screen : undefined, sent)
+      // Whoever is still on this page goes along to what it became, and so do the messages for it.
+      set({ line: get().line.map((a) => (a.target === null ? { ...a, target: changed } : a)), ...(get().target === target && get().step === step && { target: changed, sel: null }) })
     }
     // What was selected stays selected, so the next message can go on about it.
-    const kept = sel?.type === 'node' && get().project.screens.find((s) => s.id === sel.screen)
-    if (!kept || !(kept.stage === 'wire' ? elementIn(kept.html, sel.id) : kept.nodes.some((n) => n.id === sel.id))) set({ sel: null })
-    say(result.summary + (ignored ? ` ${ignored} change${ignored > 1 ? 's' : ''} outside the part you picked ignored.` : ''), false, undo)
+    const { sel } = get(), kept = sel?.type === 'node' && get().project.screens.find((s) => s.id === sel.screen)
+    if (kept && !(kept.stage === 'wire' ? elementIn(kept.html, sel.id) : kept.nodes.some((n) => n.id === sel.id))) set({ sel: null })
+    // A page that was just drawn starts its own chat.
+    chat(about || changed, said, result.summary + (ignored ? ` ${ignored} change${ignored > 1 ? 's' : ''} outside the part you picked ignored.` : ''), changed)
   })
 }
 
+/** Sends a message, or puts it in line while the AI works. The line is worked through whatever is on screen meanwhile. */
+export async function sendMessage(first: Ask, more: Ask[] = []) {
+  const { id, job } = get()
+  if (job) return set({ line: [...get().line, first] })
+  set({ line: more })
+  for (let next: Ask | undefined = first; next && get().id === id;) {
+    const { text } = next, { screens } = get().project
+    // A page can get its design while a message about it waits. Then the message is about that design.
+    const target = (next.step === 'design' && screens.find((s) => s.stage === 'styled' && s.from === next!.target)?.id) || next.target
+    const gone = !!target && !screens.some((s) => s.id === target)
+    if (gone || !await askForScreen({ ...next, target })) {
+      if (get().id !== id) return
+      // Nothing typed gets lost when it fails, is stopped, or its page is deleted.
+      const back = [text, ...(gone ? [] : get().line.map((a) => a.text)), get().typed]
+      set({ typed: back.filter(Boolean).join('\n'), line: gone ? get().line : [] })
+    }
+    next = get().line[0]
+    set({ line: get().line.slice(1) })
+  }
+}
+
 /** Puts a comment into the design system: the component changes, and every design that uses it follows. */
-export const askForRule = (text: string, screen: string, area: string[], mark = '') => run({ kind: 'rule', target: screen, label: 'Adding your rule to the design system' }, async (signal) => {
+export const askForRule = (text: string, screen: string, area: string[], mark = '') => run({ kind: 'rule', target: screen, said: `Rule: ${text}`, about: 'design', label: 'Adding your rule to the design system' }, async (signal) => {
   const { project: p } = get()
   const designs = (q: Project) => q.screens.filter((s) => s.stage === 'styled')
   const from = p.screens.find((s) => s.id === screen)!
@@ -380,9 +418,9 @@ export const askForRule = (text: string, screen: string, area: string[], mark = 
       ...q, system: done.system, marks: q.marks.filter((m) => m.id !== mark),
       screens: q.screens.map((s) => ({ ...s, nodes: s.stage === 'styled' ? done.screens.find((d) => d.name === s.name)!.nodes : s.nodes })),
     }
-  })
+  }, 'rule')
   set({ sel: null })
-  say(`${answer.summary} Saved as a rule of ${component}.`, false, undo)
+  chat('design', `Rule: ${text}`, `${answer.summary} Saved as a rule of ${component}.`, 'rule')
 })
 
 export const askForBrief = () => run({ kind: 'brief', label: 'Writing the brief' }, async (signal) => {
@@ -467,6 +505,7 @@ export function removeSelected() {
     edit((p) => ({
       ...p,
       screens: p.screens.filter((s) => !gone.has(s.id)),
+      chat: p.chat.filter((c) => c.about !== sel.id),
       refs: p.refs.filter((r) => r.id !== sel.id),
       sites: p.sites.filter((s) => s.id !== sel.id),
       marks: p.marks.filter((m) => m.id !== sel.id && !gone.has(m.item)),
