@@ -8,7 +8,7 @@ import { topmost } from '../core/tree.ts'
 import { outer } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, step as walk } from '../layers.ts'
 import { writeRule } from '../library.ts'
-import { edit, editMark, get, onCanvas, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
+import { edit, editMark, get, onCanvas, pagesOf, playOf, redo, say, set, undo, use, type Mark, type Project, type Rect, type Ref, type Screen, type Selection, type Site } from '../store.ts'
 import { NeedsAi, useReady } from './parts.tsx'
 import { Tree } from './Tree.tsx'
 import { WireFrame } from './Wire.tsx'
@@ -101,6 +101,7 @@ export function Canvas({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<{ item: string; rect: Rect } | null>(null)
   const [hover, setHover] = useState<Hover | null>(null)
   const { refs, screens, sites, marks } = onCanvas(project, step)
+  const drafting = job?.draft?.from
 
   // Each step shows different screens, so start with all of them in view.
   useEffect(() => fit(), [step])
@@ -243,7 +244,8 @@ export function Canvas({ children }: { children: ReactNode }) {
     }, (moved) => {
       if (moved) return
       if (!screen) return set({ sel: { type: site ? 'site' : 'ref', id } })
-      const node = at.closest('.frame') ? layerAt(item, e.clientX, e.clientY) : ''
+      // A drawing between the designs is only there to be designed. Its parts are changed in the prototype.
+      const node = at.closest('.frame') && (step !== 'design' || screen.stage === 'styled') ? layerAt(item, e.clientX, e.clientY) : ''
       // The empty background is the screen itself, and so is its name above it.
       if (node && pathTo(layersOf(screen), node).length > (screen.stage === 'styled' ? 1 : 0)) pick(screen, node)
       else set({ sel: { type: 'screen', id }, target: id })
@@ -253,7 +255,7 @@ export function Canvas({ children }: { children: ReactNode }) {
   /** Shows what a click would pick. */
   const onPointerMove = (e: PointerEvent) => {
     const item = e.buttons || space || !['select', 'mark'].includes(tool) ? null : (e.target as HTMLElement).closest<HTMLElement>('[data-item]')
-    const screen = item && !(e.target as HTMLElement).closest('[data-ui]') && screens.find((s) => s.id === item.dataset.item)
+    const screen = item && !(e.target as HTMLElement).closest('[data-ui]') && screens.find((s) => s.id === item.dataset.item && (step !== 'design' || s.stage === 'styled'))
     const id = screen ? layerAt(item, e.clientX, e.clientY) : ''
     if (!screen || !id) return hover && setHover(null)
     if (hover?.id === id && hover.item === screen.id) return
@@ -278,7 +280,7 @@ export function Canvas({ children }: { children: ReactNode }) {
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})`, '--z': view.z } as CSSProperties}>
         {sites.map((s) => <SiteItem key={s.id} site={s} />)}
         {refs.map((r) => <RefItem key={r.id} item={r} marks={overlays(r.id)} draft={draft?.item === r.id ? draft.rect : null} />)}
-        {screens.map((s) => <ScreenItem key={s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} />)}
+        {screens.map((s) => s.id !== drafting && <ScreenItem key={s.id} screen={s} project={project} busy={job?.target === s.id} marks={overlays(s.id)} draft={draft?.item === s.id ? draft.rect : null} hover={hover?.item === s.id ? hover : null} />)}
         {job?.draft && (
           <div className="item" style={{ translate: `${job.draft.x}px ${job.draft.y}px`, width: job.draft.width }}>
             <div className="item-label"><span>{job.draft.name}</span></div>
@@ -348,7 +350,7 @@ const ScreenItem = memo(function ScreenItem({ screen, project, busy, marks, draf
           : (
             <Tree nodes={live?.nodes ?? screen.nodes} system={system} refs={project.refs} play={play} onUse={trying ? (n, does, text) => {
               if (does) set({ play: { ...get().play, [screen.id]: act(does, playOf(screen, get().play), text) } })
-              const next = n?.goTo && project.screens.find((s) => s.stage === screen.stage && s.name === n.goTo)
+              const next = n?.goTo && pagesOf(project, get().step).find((s) => s.name === n.goTo)
               if (next) { set({ target: next.id, sel: null }); fit(next.id) }
             } : undefined} />
           )}

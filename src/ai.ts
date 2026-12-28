@@ -8,7 +8,7 @@ import { directionText } from './core/taste.ts'
 import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { makeSpec } from './spec.tsx'
-import { boardOf, edit, editMark, get, newId, onCanvas, say, set, undo, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { boardOf, edit, editMark, get, newId, onCanvas, say, set, undo, worksOn, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -122,12 +122,11 @@ function free(p: Project, board: Board, box: Rect, way: 'right' | 'down', gap: n
   }
 }
 
-/** Screens of one stage share a row, with the designs below the prototype they came from. */
+/** A design takes the place of its drawing. Anything else goes next to what is there. */
 function place(p: Project, stage: Screen['stage'], width: number, from?: Screen) {
-  const row = p.screens.filter((s) => s.stage === stage)
-  const box = { w: width, h: deviceHeight(width) }
-  if (row.length) return free(p, 'design', { ...box, x: from?.x ?? row[0]!.x, y: row[0]!.y }, 'right', 120)
-  return free(p, 'design', { ...box, x: from?.x ?? 0, y: from?.y ?? 0 }, 'down', 160)
+  if (from) return { x: from.x, y: from.y }
+  const first = p.screens.find((s) => s.stage === stage)
+  return free(p, 'design', { x: first?.x ?? 0, y: first?.y ?? 0, w: width, h: deviceHeight(width) }, 'right', 120)
 }
 
 export async function addImages(files: Iterable<File>, at: { x: number; y: number }) {
@@ -269,8 +268,9 @@ async function highlightsFor(p: Project, target: string, marks: Mark[]): Promise
   }))
 }
 
-const uniqueName = (p: Project, stage: Screen['stage'], name: string) => {
-  const names = p.screens.filter((s) => s.stage === stage).map((s) => s.name)
+/** Links point at names, so no two pages share one. A design has the name of its drawing. */
+const uniqueName = (p: Project, name: string, from?: Screen) => {
+  const names = p.screens.filter((s) => s.id !== from?.id).map((s) => s.name)
   if (!names.includes(name)) return name
   let i = 2
   while (names.includes(`${name} ${i}`)) i++
@@ -281,7 +281,7 @@ type Content = { nodes: Node[]; html: string; components?: Component[] }
 
 export function addScreen(name: string, stage: Screen['stage'], width: number, { components = [], ...content }: Content, from?: Screen, usedMarks = new Set<string>()) {
   const id = newId()
-  edit((p) => ({ ...p, system: addComponents(p.system, components), marks: p.marks.filter((m) => !usedMarks.has(m.id)), screens: [...p.screens, { id, name: uniqueName(p, stage, name), stage, width, ...content, from: from?.id ?? '', ...place(p, stage, width, from) }] }))
+  edit((p) => ({ ...p, system: addComponents(p.system, components), marks: p.marks.filter((m) => !usedMarks.has(m.id)), screens: [...p.screens, { id, name: uniqueName(p, name, from), stage, width, ...content, from: from?.id ?? '', ...place(p, stage, width, from) }] }))
   set({ sel: { type: 'screen', id }, target: id })
   return id
 }
@@ -305,7 +305,7 @@ export async function askForScreen(instruction: string, width: number): Promise<
   return run({
     kind: 'screen', target: mode === 'change' ? target : '',
     label: mode === 'change' ? `Changing ${screen!.name}` : design ? `Designing ${screen!.name}` : 'Drawing a new screen',
-    draft: mode === 'change' ? null : { name: screen?.name ?? 'New screen', stage, width: w, nodes: [], html: '', components: [], ...place(p, stage, w, design ? screen : undefined) },
+    draft: mode === 'change' ? null : { name: screen?.name ?? 'New screen', from: design ? target : '', stage, width: w, nodes: [], html: '', components: [], ...place(p, stage, w, design ? screen : undefined) },
   }, async (signal) => {
     const noted = mode === 'change' ? marks.filter((m) => m.item === target).flatMap((m) => m.nodes) : []
     // Without a comment, the selected layer is what the message is about.
@@ -437,7 +437,9 @@ const letters = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : l
 export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes'>) {
   const id = newId()
   edit((p) => {
-    const taken = new Set(onCanvas(p, get().step).marks.map((m) => m.label))
+    // Letters are also taken by comments this step doesn't show, on a drawing that has a design.
+    const mood = new Set(p.refs.filter((r) => r.board === 'mood').map((r) => r.id))
+    const taken = new Set(p.marks.filter((m) => mood.has(m.item) === mood.has(mark.item)).map((m) => m.label))
     let i = 0
     while (taken.has(letters(i))) i++
     return { ...p, marks: [...p.marks, { ...mark, id, label: letters(i), note: '', scope: 'once', ask: '', answer: '' }] }
@@ -448,7 +450,7 @@ export function addMark(mark: Pick<Mark, 'item' | 'rect' | 'nodes'>) {
 export function removeSelected() {
   const { sel, target, project, job } = get()
   // The AI's answer would bring back anything removed from the screen it is changing.
-  if (!sel || (job?.target && job.target === (sel.type === 'node' ? sel.screen : sel.id))) return
+  if (!sel || worksOn(job, sel.type === 'node' ? sel.screen : sel.id)) return
   if (sel.type === 'node') {
     const screen = project.screens.find((s) => s.id === sel.screen)
     if (screen?.stage === 'wire') {
@@ -460,14 +462,17 @@ export function removeSelected() {
       edit((p) => ({ ...p, screens: p.screens.map((s) => { if (s.id !== sel.screen) return s; const gone = subtree(s.nodes, sel.id); return { ...s, nodes: s.nodes.filter((n) => !gone.has(n.id)) } }) }))
     }
   } else {
+    // Deleting a drawing takes its design along. Deleting a design brings the drawing back.
+    const gone = new Set([sel.id, ...project.screens.filter((s) => s.from === sel.id).map((s) => s.id)])
     edit((p) => ({
       ...p,
-      screens: p.screens.filter((s) => s.id !== sel.id),
+      screens: p.screens.filter((s) => !gone.has(s.id)),
       refs: p.refs.filter((r) => r.id !== sel.id),
       sites: p.sites.filter((s) => s.id !== sel.id),
-      marks: p.marks.filter((m) => m.id !== sel.id && m.item !== sel.id),
+      marks: p.marks.filter((m) => m.id !== sel.id && !gone.has(m.item)),
     }))
-    if (target === sel.id) set({ target: '' })
+    const drawing = project.screens.find((s) => s.id === target)?.from, { screens } = get().project
+    if (gone.has(target)) set({ target: ((drawing && screens.find((s) => s.from === drawing)) || screens.find((s) => s.id === drawing))?.id ?? '' })
   }
   set({ sel: null })
 }

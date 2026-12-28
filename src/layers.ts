@@ -55,7 +55,7 @@ export function step(way: 'out' | 'in') {
 }
 
 export function issuesOf(s: Screen, p: Project): Issue[] {
-  const names = p.screens.filter((x) => x.stage === s.stage).map((x) => x.name)
+  const names = p.screens.map((x) => x.name)
   if (s.stage === 'styled') return check(s.nodes, drawn(p.system), names, p.refs.map((r) => r.id))
   return controlsIn(s.html).filter((c) => c.goTo && !names.includes(c.goTo))
     .map((c) => ({ node: c.id, text: `${c.name}: opens "${c.goTo}", which does not exist yet`, hard: false }))

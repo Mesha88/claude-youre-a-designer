@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Blocks, ChevronRight, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
+import { Blocks, Check, ChevronRight, CircleDashed, ExternalLink, MessageSquarePlus, RotateCw, Trash2, TriangleAlert } from 'lucide-react'
 import { openSite, removeSelected } from '../ai.ts'
 import { instances, litLook, lookUp } from '../core/library.ts'
 import { actions, condition, isOn } from '../core/play.ts'
@@ -8,7 +8,7 @@ import { ICONS, type Node, type Style } from '../core/tree.ts'
 import { changeElement, elementIn, renameGoto, setData } from '../html.ts'
 import { issuesOf, layersOf, pathTo, pick, type Layer } from '../layers.ts'
 import { makeComponent, openComponent, restyleLayer } from '../library.ts'
-import { edit, editNode, editScreen, onCanvas, playOf, set, use, type Screen } from '../store.ts'
+import { edit, editNode, editScreen, get, onCanvas, pagesOf, playOf, set, use, worksOn, type Screen } from '../store.ts'
 import { fit, markLayer } from './Canvas.tsx'
 import { Field, Row } from './controls.tsx'
 import { StyleFields } from './StyleFields.tsx'
@@ -44,20 +44,25 @@ export function LayersPanel() {
   const { sel, step, target } = { sel: use((s) => s.sel), step: use((s) => s.step), target: use((s) => s.target) }
   const { refs, screens, sites } = onCanvas(project, step)
   const open = screens.find((s) => s.id === target)
-  const layers = useMemo(() => (open ? layersOf(open) : []), [open])
+  // A drawing between the designs is only there to be designed.
+  const layers = useMemo(() => (open && (step !== 'design' || open.stage === 'styled') ? layersOf(open) : []), [open, step])
   const choose = (id: string) => { set({ sel: { type: 'screen', id }, target: id }); fit(id) }
-  const group = (title: string, list: Screen[]) => list.length > 0 && (
-    <section>
-      <h2>{title}</h2>
-      {list.map((s) => <button key={s.id} className="nav" aria-current={s.id === target} onClick={() => choose(s.id)}>{s.name}</button>)}
-    </section>
-  )
+  // A design stands where its drawing stood, so the order is the same in both steps.
+  const order = (s: Screen) => project.screens.findIndex((x) => x.id === (project.screens.some((w) => w.id === s.from) ? s.from : s.id))
   return (
     <nav className="panel left" aria-label="Screens and layers">
-      {step !== 'mood' && !screens.length && <p className="hint">Screens you make show up here.</p>}
+      {step !== 'mood' && !screens.length && <p className="hint">Pages you make show up here.</p>}
       {step === 'mood' && !refs.length && !sites.length && <p className="hint">Sites and pictures you add show up here.</p>}
-      {group('Designs', screens.filter((s) => s.stage === 'styled'))}
-      {group(step === 'design' ? 'Prototype' : 'Screens', screens.filter((s) => s.stage === 'wire'))}
+      {screens.length > 0 && (
+        <section>
+          <h2>Pages</h2>
+          {screens.toSorted((a, b) => order(a) - order(b)).map((s) => (
+            <button key={s.id} className="nav" aria-current={s.id === target} onClick={() => choose(s.id)}>
+              {step === 'design' && (s.stage === 'styled' ? <Check className="good" aria-label="Designed" /> : <CircleDashed aria-label="Not designed yet" />)}<span className="clip">{s.name}</span>
+            </button>
+          ))}
+        </section>
+      )}
       {sites.length > 0 && (
         <section>
           <h2>Sites</h2>
@@ -126,11 +131,21 @@ export function Selected() {
   return null
 }
 
+/** Renames a page everywhere: its drawing, its design, and every link that leads to it. */
+function renamePage(page: Screen, raw: string) {
+  const name = raw.trim(), { screens } = get().project
+  const same = new Set(screens.filter((s) => s.name === page.name && [s.id, s.from].some((id) => id && (id === page.id || id === page.from))).map((s) => s.id))
+  if (!name || screens.some((s) => !same.has(s.id) && s.name === name)) return false
+  edit((p) => ({ ...p, screens: p.screens.map((s) => ({
+    ...s, name: same.has(s.id) ? name : s.name, html: s.html && renameGoto(s.html, page.name, name), nodes: s.nodes.map((n) => (n.goTo === page.name ? { ...n, goTo: name } : n)),
+  })) }))
+}
+
 export function Inspector() {
   const project = use((s) => s.project)
   const sel = use((s) => s.sel)
   const target = use((s) => s.target)
-  const busy = use((s) => s.job?.target)
+  const job = use((s) => s.job)
   const step = use((s) => s.step)
   const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : sel?.type === 'screen' ? sel.id : target))
   const picked = sel?.type === 'node' && screen ? sel.id : ''
@@ -162,34 +177,26 @@ export function Inspector() {
   )
   if (!screen) return <aside className="panel right"><Marks />{how}</aside>
 
-  const names = project.screens.filter((s) => s.stage === screen.stage && s.id !== screen.id).map((s) => s.name)
+  // Links lead to the page, whether it is designed already or not.
+  const names = pagesOf(project, screen.stage === 'styled' ? 'design' : 'prototype').filter((s) => s.id !== screen.id).map((s) => s.name)
+  const what = screen.stage === 'styled' && project.screens.some((s) => s.id === screen.from) ? 'Delete this design. The drawing stays.' : 'Delete page'
   const node = screen.nodes.find((n) => n.id === picked)
   return (
     <aside className="panel right">
       {path.length > 0 && <Path path={path} screen={screen} />}
-      <fieldset disabled={busy === screen.id}>
+      <fieldset disabled={worksOn(job, screen.id)}>
         {node ? <NodeEditor key={node.id} screen={screen} node={node} names={names} />
           : picked && screen.stage === 'wire' ? <ElementEditor key={picked} screen={screen} id={picked} names={names} />
             : (
               <section>
-                <h2>Screen</h2>
-                <Row label="Name">
-                  <Field label="Screen name" className="grow" value={screen.name} commit={(raw) => {
-                    const name = raw.trim()
-                    if (!name || names.includes(name)) return false
-                    // Links point at names, so they follow the rename.
-                    edit((p) => ({ ...p, screens: p.screens.map((s) => (s.stage !== screen.stage ? s : {
-                      ...s, name: s.id === screen.id ? name : s.name, html: s.html && renameGoto(s.html, screen.name, name),
-                      nodes: s.nodes.map((n) => (n.goTo === screen.name ? { ...n, goTo: name } : n)),
-                    })) }))
-                  }} />
-                </Row>
+                <h2>Page</h2>
+                <Row label="Name"><Field label="Page name" className="grow" value={screen.name} commit={(name) => renamePage(screen, name)} /></Row>
                 <Row label="Width">
-                  <select aria-label="Screen width" value={screen.width} onChange={(e) => editScreen(screen.id, { width: Number(e.target.value) })}>
+                  <select aria-label="Page width" value={screen.width} onChange={(e) => editScreen(screen.id, { width: Number(e.target.value) })}>
                     {DEVICES.map(([w, n]) => <option key={w} value={w}>{n}, {w}</option>)}
                   </select>
                 </Row>
-                <button className="wide" onClick={() => { set({ sel: { type: 'screen', id: screen.id } }); removeSelected() }}><Trash2 /> Delete screen</button>
+                <button className="wide" onClick={() => { set({ sel: { type: 'screen', id: screen.id } }); removeSelected() }}><Trash2 /> {what}</button>
               </section>
             )}
       </fieldset>

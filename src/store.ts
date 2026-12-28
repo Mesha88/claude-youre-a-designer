@@ -58,7 +58,7 @@ export interface Job {
   label: string
   started: number
   layers: number
-  draft: (Omit<Screen, 'id' | 'from'> & { components: Component[] }) | null
+  draft: (Omit<Screen, 'id'> & { components: Component[] }) | null
   /** An existing screen as it looks halfway through a change. The project itself only changes once the answer is complete and checked. */
   live: { nodes: Node[]; html: string; components: Component[]; at: string } | null
   text: string
@@ -172,21 +172,30 @@ export const playOf = (s: Screen, all: State['play']) => all[s.id] ?? start(s.no
 
 export const boardOf = (step: StepId): Board => (step === 'mood' ? 'mood' : 'design')
 
+/** The pages of a step. In the design step every page is there once: as its design, or as its drawing until there is one. */
+export const pagesOf = (p: Project, step: StepId) =>
+  p.screens.filter((s) => (step === 'design' ? s.stage === 'styled' || !p.screens.some((d) => d.from === s.id) : s.stage === 'wire'))
+
+/** Whether the AI is changing a page right now, or designing it. Until it is done, nobody else should. */
+export const worksOn = (job: Job | null, id: string) => job?.target === id || job?.draft?.from === id
+
 /** What the canvas shows in a step. */
 export function onCanvas(p: Project, step: StepId) {
   const board = boardOf(step)
   const refs = p.refs.filter((r) => r.board === board)
-  const screens = board === 'mood' ? [] : p.screens.filter((s) => step === 'design' || s.stage === 'wire')
+  const screens = board === 'mood' ? [] : pagesOf(p, step)
   const ids = new Set([...refs, ...screens].map((i) => i.id))
   return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
 }
 
+/** Opens a step on the page that was open before, which is its design in the design step and its drawing everywhere else. */
 export function go(step: StepId) {
   const { screens } = state.project
-  const keep = screens.some((s) => s.id === state.target && (s.stage === (step === 'design' ? 'styled' : 'wire') || step === 'design'))
-  // Designing starts on the first prototype screen that has no design yet.
-  const next = step === 'design' ? screens.find((s) => s.stage === 'wire' && !screens.some((d) => d.from === s.id))?.id : ''
-  set({ step, sel: null, tool: 'select', notice: null, target: keep ? state.target : next ?? '' })
+  const at = screens.find((s) => s.id === state.target)
+  const designOf = (id?: string) => screens.find((s) => s.stage === 'styled' && s.from === id)
+  const page = step !== 'design' ? (at?.stage === 'styled' ? screens.find((s) => s.id === at.from) : at)
+    : designOf(at?.id) ?? at ?? screens.find((s) => s.stage === 'wire' && !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
+  set({ step, sel: null, tool: 'select', notice: null, target: page?.id ?? '' })
   scheduleSave()
 }
 

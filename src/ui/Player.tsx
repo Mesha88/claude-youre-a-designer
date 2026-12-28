@@ -3,7 +3,7 @@ import { ArrowLeft, RotateCcw, X } from 'lucide-react'
 import { deviceHeight } from '../ai.ts'
 import { act, start as opening, type Play } from '../core/play.ts'
 import { drawn, rem } from '../core/tokens.ts'
-import { set, use, type Screen } from '../store.ts'
+import { get, pagesOf, set, use, type Screen } from '../store.ts'
 import { Tree } from './Tree.tsx'
 import { WirePlayer } from './Wire.tsx'
 
@@ -15,8 +15,7 @@ export function Player({ start, close }: { start: Screen; close: () => void }) {
   const [run, setRun] = useState(0)
   const [missing, setMissing] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
-  const same = project.screens.filter((s) => s.stage === start.stage)
-  const screen = same.find((s) => s.id === trail.at(-1)) ?? start
+  const screen = project.screens.find((s) => s.id === trail.at(-1)) ?? start
   const system = useMemo(() => drawn(project.system), [project.system])
   // Shrinks a screen that is wider than the window, never enlarges one.
   const [room, setRoom] = useState({ w: 0, h: 0 })
@@ -29,11 +28,12 @@ export function Player({ start, close }: { start: Screen; close: () => void }) {
   }, [])
   const show = (next: Screen, way: string[]) => { setTrail(way); setPlay(opening(next.nodes)); setMissing('') }
   const open = (name: string) => {
-    const next = same.find((s) => s.name === name)
+    // A page without a design yet still opens, as its drawing.
+    const next = pagesOf(project, get().step).find((s) => s.name === name)
     if (next) show(next, [...trail, next.id])
     else setMissing(name)
   }
-  const back = () => { const way = trail.slice(0, -1); show(same.find((s) => s.id === way.at(-1)) ?? start, way) }
+  const back = () => { const way = trail.slice(0, -1); show(project.screens.find((s) => s.id === way.at(-1)) ?? start, way) }
   const zoom = room.w ? Math.min(1, room.w / screen.width) : 1
   const height = room.h / zoom
   return (
