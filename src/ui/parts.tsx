@@ -1,5 +1,6 @@
 // Pieces every page of the design system uses.
-import type { CSSProperties } from 'react'
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Plus, Trash2 } from 'lucide-react'
 import { COUNTS, familyOf, inOrder, shades } from '../core/palette.ts'
 import { FIXED, STATES, swatches, withShades } from '../core/roles.ts'
@@ -94,6 +95,13 @@ export function RemoveButton({ group, name }: { group: Group; name: string }) {
       <Trash2 />
     </button>
   )
+}
+
+/** The place at the end of the top bar that every step puts its next button in. */
+export const NextPlace = createContext<HTMLElement | null>(null)
+export function Next({ children }: { children: ReactNode }) {
+  const place = useContext(NextPlace)
+  return place && createPortal(children, place)
 }
 
 /** Shown wherever something needs the AI and it isn't there. */

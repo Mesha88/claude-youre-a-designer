@@ -11,7 +11,7 @@ import { Field, NumberField, Row } from './controls.tsx'
 import { FontsEditor, FontsView, typeFix } from './Fonts.tsx'
 import { Ladder } from './Ladder.tsx'
 import { PaletteEditor, PaletteView, fixPalette } from './Palette.tsx'
-import { AddButton, LimitRow, RemoveButton, freeName, rename } from './parts.tsx'
+import { AddButton, LimitRow, Next, RemoveButton, freeName, rename } from './parts.tsx'
 import { RolesEditor, RolesView } from './Roles.tsx'
 import { Tree } from './Tree.tsx'
 
@@ -27,6 +27,8 @@ export function SystemStep() {
   const blockers = lockBlockers(system)
   const order = [...SECTIONS, 'preview'] as const
   const next = component ? undefined : order[order.indexOf(group ?? 'preview') + 1]
+  // The next button is always in the same place, so a double-click on the one before must not lock.
+  const lock = <button className={next ? '' : 'primary'} disabled={!!blockers.length} onClick={(e) => { if (e.detail > 1) return; editSystem({ locked: true }); go('prototype') }}><Lock /> Lock and continue</button>
 
   return (
     <div className="system">
@@ -50,16 +52,14 @@ export function SystemStep() {
           {system.locked ? (
             <>
               <p>Locked. The AI can only use these values.</p>
-              <button className="primary" onClick={() => go('prototype')}>Go to prototype</button>
+              <Next><button className="primary" onClick={() => go('prototype')}>Next: prototype <ArrowRight /></button></Next>
               <button onClick={() => editSystem({ locked: false })}><LockOpen /> Unlock to edit</button>
             </>
           ) : (
             <>
-              {next && <button className="primary" onClick={() => open(next)}>Next: {next === 'preview' ? 'Preview' : GROUP_LABEL[next]} <ArrowRight /></button>}
-              {blockers.length ? <ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul> : <p>Lock it when you're happy. After that the AI can only use these values.</p>}
-              <button className={next ? '' : 'primary'} disabled={!!blockers.length} onClick={() => { editSystem({ locked: true }); go('prototype') }}>
-                <Lock /> Lock and continue
-              </button>
+              <Next>{next ? <button className="primary" onClick={() => open(next)}>Next: {next === 'preview' ? 'preview' : GROUP_LABEL[next].toLowerCase()} <ArrowRight /></button> : lock}</Next>
+              {blockers.length > 0 && <ul>{blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+              {next && lock}
             </>
           )}
         </div>

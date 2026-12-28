@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { Copy, FileText } from 'lucide-react'
+import { ArrowRight, Copy, FileText } from 'lucide-react'
 import { askForBrief } from '../ai.ts'
 import { controlsIn } from '../html.ts'
 import { edit, go, set, use } from '../store.ts'
 import { JobBar, Notice } from './Composer.tsx'
-import { NeedsAi } from './parts.tsx'
+import { NeedsAi, Next } from './parts.tsx'
 
 export function BriefStep() {
   const project = use((s) => s.project)
@@ -44,11 +44,11 @@ export function BriefStep() {
         <section>
           <h2>Brief</h2>
           <p className="hint">Describes what the feature does. The AI reads it whenever it designs a screen.</p>
-          <button className="primary wide" disabled={!status?.connected || !!job} onClick={askForBrief}><FileText /> {project.brief ? 'Update from prototype' : 'Write from prototype'}</button>
+          <button className="wide" disabled={!status?.connected || !!job} onClick={askForBrief}><FileText /> {project.brief ? 'Update from prototype' : 'Write from prototype'}</button>
           <NeedsAi wide />
           <button className="wide" disabled={!project.brief} onClick={() => navigator.clipboard.writeText(project.brief).then(() => set({ notice: { text: 'Brief copied.', bad: false } }), () => set({ notice: { text: 'The browser blocked copying. Click into the brief, then press Ctrl A and Ctrl C.', bad: true } }))}><Copy /> Copy brief</button>
         </section>
-        <section><button className="wide" onClick={() => go('design')}>Continue to design</button></section>
+        <Next><button className="primary" onClick={() => go('design')}>Next: design <ArrowRight /></button></Next>
       </aside>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LayoutGrid, Play, Redo2, Undo2 } from 'lucide-react'
+import { ArrowRight, LayoutGrid, Play, Redo2, Undo2 } from 'lucide-react'
 import { checkStatus, edit, go, openProject, redo, route, undo, use, type StepId } from '../store.ts'
 import { BriefStep } from './BriefStep.tsx'
 import { BuildStep } from './Build.tsx'
@@ -7,6 +7,7 @@ import { Canvas, useHistoryKeys } from './Canvas.tsx'
 import { Composer, Notice, Toolbar } from './Composer.tsx'
 import { Field } from './controls.tsx'
 import { MoodStep } from './Mood.tsx'
+import { Next, NextPlace } from './parts.tsx'
 import { Player } from './Player.tsx'
 import { Projects } from './Projects.tsx'
 import { Inspector, LayersPanel } from './Side.tsx'
@@ -41,6 +42,7 @@ export function App() {
 
 function Editor() {
   const [playing, setPlaying] = useState(false)
+  const [place, setPlace] = useState<HTMLElement | null>(null)
   const { project, step, save, status, target } = {
     project: use((s) => s.project), step: use((s) => s.step), save: use((s) => s.save), status: use((s) => s.status), target: use((s) => s.target),
   }
@@ -60,7 +62,7 @@ function Editor() {
   const start = project.screens.find((s) => s.id === target) ?? project.screens.find((s) => s.stage === stage) ?? project.screens[0]
 
   return (
-    <div className="app">
+    <NextPlace value={place}><div className="app">
       <header className="topbar">
         <div className="topbar-start">
           <a className="icon" href="#" aria-label="All projects" title="All projects"><LayoutGrid /></a>
@@ -74,11 +76,12 @@ function Editor() {
           ))}
         </ol>
         <div className="topbar-end">
-          <span className="save" data-bad={save === 'failed'}>{save === 'failed' ? 'Not saved. Is the server running?' : save === 'saving' ? 'Saving' : 'Saved'}</span>
+          <span className="save" data-bad={save === 'failed'} title={save === 'failed' ? 'Is the server running?' : undefined}>{save === 'failed' ? 'Not saved' : save === 'saving' ? 'Saving' : 'Saved'}</span>
           <span className="ai" data-on={!!status?.connected} title={status?.reason || undefined}>{!status ? 'Checking AI' : status.connected ? 'AI connected' : 'AI not connected'}</span>
           <button className="icon" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo} onClick={undo}><Undo2 /></button>
           <button className="icon" aria-label="Redo" title="Redo (Ctrl Shift Z)" disabled={!canRedo} onClick={redo}><Redo2 /></button>
           {canvas && <button disabled={!start} onClick={() => setPlaying(true)}><Play /> Play</button>}
+          <div ref={setPlace} className="topbar-next" />
         </div>
       </header>
       {step === 'mood' && <MoodStep />}
@@ -88,11 +91,14 @@ function Editor() {
       {canvas && (
         <div className="workspace">
           <LayersPanel />
+          <Next>{step === 'prototype' ? <NextStep to="brief" name="brief" why={why.brief} /> : <NextStep to="build" name="build" why={why.build} />}</Next>
           <Canvas><Toolbar /><Composer /></Canvas>
           <Inspector />
         </div>
       )}
       {playing && start && <Player start={start} close={() => setPlaying(false)} />}
-    </div>
+    </div></NextPlace>
   )
 }
+
+const NextStep = ({ to, name, why }: { to: StepId; name: string; why: string }) => <button className="primary" disabled={!!why} title={why || undefined} onClick={() => go(to)}>Next: {name} <ArrowRight /></button>

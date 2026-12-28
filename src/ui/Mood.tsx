@@ -12,7 +12,7 @@ import { edit, get, go, onCanvas, say, set, undo, use, type Project } from '../s
 import { Canvas } from './Canvas.tsx'
 import { JobBar, LinkBox, Notice, Toolbar } from './Composer.tsx'
 import { onTop } from './Palette.tsx'
-import { NeedsAi, useReady } from './parts.tsx'
+import { NeedsAi, Next, useReady } from './parts.tsx'
 import { LayersPanel, Marks, Selected } from './Side.tsx'
 import { useFonts } from './Fonts.tsx'
 import { fontStack } from './Tree.tsx'
@@ -36,10 +36,10 @@ export function MoodStep() {
           <aside className="panel right">
             <Selected />
             <Marks />
+            <Next><button className="primary" disabled={!refs.length || !(ready || fresh)} onClick={() => void next()}>Next: see the summary <ArrowRight /></button></Next>
             <div className="next">
               {!refs.length && <p className="hint">Add at least one picture or site first.</p>}
               {refs.length > MOST_PICTURES && <p className="hint">Only the first {MOST_PICTURES} pictures are looked at.</p>}
-              <button className="wide primary" disabled={!refs.length || !(ready || fresh)} onClick={() => void next()}>Next: see the summary <ArrowRight /></button>
               <NeedsAi wide />
               <button className="wide" onClick={() => go('system')}>{project.direction ? 'Go to design system' : 'Skip to design system'}</button>
             </div>
@@ -109,9 +109,8 @@ function Review({ taste, picked, back }: { taste: NonNullable<Project['taste']>;
           <button className="wide" disabled={!ready || !wish.trim()} onClick={() => void update()}>Update the summary</button>
           <NeedsAi wide />
         </section>
+        <Next><button className="primary" disabled={busy} title={isPicked(d) ? undefined : `Approve ${d.name}`} onClick={(e) => { if (e.detail < 2) approve() }}><span className="clip">{isPicked(d) ? 'Next: design system' : `Approve ${d.name}`}</span> <ArrowRight /></button></Next>
         <div className="next">
-          <p className="hint">{isPicked(d) ? 'You approved this one.' : 'Approving sets your fonts, sizes, colors and corners. Next you go through each of them, and you can change everything.'}</p>
-          <button className="wide primary" disabled={busy} onClick={approve}>{isPicked(d) ? 'Go to design system' : `Approve ${d.name}`} <ArrowRight /></button>
           <button className="wide" onClick={back}>Back to the board</button>
         </div>
       </aside>
