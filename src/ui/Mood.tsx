@@ -13,13 +13,13 @@ import { Canvas } from './Canvas.tsx'
 import { JobBar, LinkBox, Notice, Toolbar } from './Composer.tsx'
 import { onTop } from './Palette.tsx'
 import { NeedsAi, useReady } from './parts.tsx'
-import { LayersPanel, Selected } from './Side.tsx'
+import { LayersPanel, Marks, Selected } from './Side.tsx'
 import { useFonts } from './Fonts.tsx'
 import { fontStack } from './Tree.tsx'
 
 export function MoodStep() {
   const project = use((s) => s.project)
-  const { refs, sites, marks } = onCanvas(project, 'mood')
+  const { refs, sites } = onCanvas(project, 'mood')
   const [reviewing, setReviewing] = useState(false)
   const ready = useReady()
   const { taste } = project
@@ -35,14 +35,9 @@ export function MoodStep() {
           <Canvas><Toolbar />{!refs.length && !sites.length && <Start />}<LinkBox /></Canvas>
           <aside className="panel right">
             <Selected />
-            <section>
-              <h2>What do you have in mind?</h2>
-              <textarea rows={4} aria-label="What do you have in mind?" placeholder="What are you making, who is it for, and how should it feel?" value={project.idea} onChange={(e) => edit((p) => ({ ...p, idea: e.target.value }), 'idea')} />
-            </section>
+            <Marks />
             <div className="next">
-              <p className="hint">{!refs.length ? 'Add at least one picture or site first.'
-                : !marks.length ? 'Tip: comment on two or three things you like first. It makes the summary sharper.'
-                  : fresh ? 'Nothing changed since the last summary.' : 'Done commenting? The AI sums up what you like, and you approve the direction.'}</p>
+              {!refs.length && <p className="hint">Add at least one picture or site first.</p>}
               {refs.length > MOST_PICTURES && <p className="hint">Only the first {MOST_PICTURES} pictures are looked at.</p>}
               <button className="wide primary" disabled={!refs.length || !(ready || fresh)} onClick={() => void next()}>Next: see the summary <ArrowRight /></button>
               <NeedsAi wide />

@@ -94,6 +94,9 @@ a.icon:hover { background: var(--control); color: var(--ink); }
 .panel.right > fieldset > .hint { padding: var(--s4); }
 .nav { width: 100%; justify-content: flex-start; gap: var(--s2); background: none; color: var(--ink-2); text-align: left; }
 .nav[aria-current='true'] { background: var(--accent-soft); color: var(--ink); }
+/* The margin below keeps a focused comment clear of the buttons that stick to the bottom of the panel. */
+.comments .nav { align-items: flex-start; margin-inline: calc(var(--s2) * -1); padding: var(--s1) var(--s2); width: auto; scroll-margin-bottom: 6rem; white-space: pre-line; line-height: 1.25rem; overflow-wrap: anywhere; }
+.comments .tag { flex: none; }
 .nav-count { margin-left: auto; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .nav.tall { flex-direction: column; align-items: flex-start; gap: 0; padding-block: var(--s2); }
 .nav-sub { color: var(--ink-3); }

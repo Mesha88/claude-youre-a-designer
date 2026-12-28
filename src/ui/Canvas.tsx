@@ -444,7 +444,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
         </div>
       )}
       <textarea
-        autoFocus rows={3} value={mark.note} aria-label={`Note for highlight ${mark.label}`}
+        autoFocus rows={3} value={mark.note} aria-label={`Note for comment ${mark.label}`}
         placeholder={rule ? 'Such as: buttons are 12px apart' : role === 'change' ? 'What should change here?' : 'What do you like about it? (optional)'}
         onChange={(e) => editMark(mark.id, { note: e.target.value }, `note-${mark.id}`)}
         onKeyDown={(e) => {
@@ -454,7 +454,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
       />
       {rule && <p className="hint">{connected ? 'Saved on the component\'s page, applied to every design, and followed from now on.' : 'The AI is not connected. The rule is saved on the component\'s page, where you set the values yourself.'}</p>}
       <div className="mark-actions">
-        <button className="icon" aria-label="Remove highlight" title="Remove highlight" onClick={removeSelected}><Trash2 /></button>
+        <button className="icon" aria-label="Remove comment" title="Remove comment" onClick={removeSelected}><Trash2 /></button>
         <span className="grow" />
         {!rule && role === 'change' && target === mark.item && <button disabled={!ready || !mark.note.trim()} onClick={() => void askForScreen('', screen!.width)}>Change it now</button>}
         {rule ? <button className="primary" disabled={!mark.note.trim() || !!job} onClick={() => void send()}>{connected ? 'Add rule' : 'Write it down'}</button> : <button onClick={done}>Done</button>}
@@ -465,7 +465,7 @@ function MarkNote({ mark, role }: { mark: Mark; role: 'change' | 'take' }) {
 
 const WHY = 'Why does this look good?'
 
-/** On the moodboard a highlight says what you like, and can be asked about. */
+/** On the moodboard a comment says what you like, and can be asked about. */
 function Why({ mark, done }: { mark: Mark; done: () => void }) {
   const [ask, setAsk] = useState(mark.ask || WHY)
   const job = use((s) => s.job)
@@ -475,7 +475,7 @@ function Why({ mark, done }: { mark: Mark; done: () => void }) {
   return (
     <>
       <strong>{mark.label}: you like this</strong>
-      <textarea autoFocus rows={2} value={mark.note} aria-label={`Note for highlight ${mark.label}`} placeholder="What do you like about it? (optional)"
+      <textarea autoFocus rows={2} value={mark.note} aria-label={`Note for comment ${mark.label}`} placeholder="What do you like about it? (optional)"
         onChange={(e) => editMark(mark.id, { note: e.target.value }, `note-${mark.id}`)}
         onKeyDown={(e) => { if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); done() } }} />
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (ready && ask.trim()) void askWhy(mark, ask.trim()) }}>
@@ -485,7 +485,7 @@ function Why({ mark, done }: { mark: Mark; done: () => void }) {
       <NeedsAi />
       {(busy || answer) && <p className="answer" aria-live="polite">{answer || 'Looking at it'}</p>}
       <div className="mark-actions">
-        <button className="icon" aria-label="Remove highlight" title="Remove highlight" onClick={removeSelected}><Trash2 /></button>
+        <button className="icon" aria-label="Remove comment" title="Remove comment" onClick={removeSelected}><Trash2 /></button>
         <button onClick={done}>Done</button>
       </div>
     </>

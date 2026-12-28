@@ -213,7 +213,7 @@ function Rules({ c, designs }: Props) {
   return (
     <section>
       <h2>Rules</h2>
-      <p className="hint">Hold on every screen, and the AI follows them from now on. You can also write one straight on a design: highlight something and pick Rule.</p>
+      <p className="hint">Hold on every screen, and the AI follows them from now on. You can also write one straight on a design: comment on something and pick Rule.</p>
       {c.rules.length ? (
         <ol className="rules">
           {c.rules.map((r) => (

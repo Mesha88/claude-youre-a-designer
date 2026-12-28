@@ -15,10 +15,34 @@ import { StyleFields } from './StyleFields.tsx'
 
 export const DEVICES: [number, string][] = [[1440, 'Desktop'], [768, 'Tablet'], [390, 'Phone']]
 
+/** Everything that was pointed at, with the comments in full. */
+export function Marks() {
+  const project = use((s) => s.project)
+  const { sel, step, target } = { sel: use((s) => s.sel), step: use((s) => s.step), target: use((s) => s.target) }
+  const { marks } = onCanvas(project, step), mood = step === 'mood'
+  if (!marks.length && !mood) return null
+  return (
+    <section className="comments">
+      <h2>Comments</h2>
+      {!marks.length && <p className="hint">Press <kbd>M</kbd>, then click or draw a box on what you like.</p>}
+      {marks.map((m) => {
+        const role = m.scope === 'rule' ? 'rule' : m.item === target ? 'change' : 'take'
+        const open = sel?.type === 'mark' && sel.id === m.id
+        return (
+          <button key={m.id} className="nav" aria-current={open} onClick={() => { set({ sel: { type: 'mark', id: m.id } }); if (mood && !open) fit(m.item) }}>
+            <span className="tag" data-role={role}>{m.label}</span>
+            <span>{m.note || { rule: 'Rule', change: 'Change this', take: mood ? 'You like this' : 'Take this' }[role]}</span>
+          </button>
+        )
+      })}
+    </section>
+  )
+}
+
 export function LayersPanel() {
   const project = use((s) => s.project)
   const { sel, step, target } = { sel: use((s) => s.sel), step: use((s) => s.step), target: use((s) => s.target) }
-  const { refs, screens, sites, marks } = onCanvas(project, step)
+  const { refs, screens, sites } = onCanvas(project, step)
   const open = screens.find((s) => s.id === target)
   const layers = useMemo(() => (open ? layersOf(open) : []), [open])
   const choose = (id: string) => { set({ sel: { type: 'screen', id }, target: id }); fit(id) }
@@ -46,20 +70,6 @@ export function LayersPanel() {
           {refs.map((r) => (
             <button key={r.id} className="nav" aria-current={sel?.type === 'ref' && sel.id === r.id} onClick={() => { set({ sel: { type: 'ref', id: r.id } }); fit(r.id) }}><span className="clip">{r.name}</span></button>
           ))}
-        </section>
-      )}
-      {marks.length > 0 && (
-        <section>
-          <h2>{step === 'mood' ? 'What you like' : 'Highlights'}</h2>
-          {marks.map((m) => {
-            const role = m.scope === 'rule' ? 'rule' : m.item === target ? 'change' : 'take'
-            return (
-              <button key={m.id} className="nav" aria-current={sel?.type === 'mark' && sel.id === m.id} onClick={() => set({ sel: { type: 'mark', id: m.id } })}>
-                <span className="tag" data-role={role}>{m.label}</span>
-                <span className="clip">{m.note || { rule: 'Rule', change: 'Change this', take: step === 'mood' ? 'You like this' : 'Take this' }[role]}</span>
-              </button>
-            )
-          })}
         </section>
       )}
       {open && layers.length > 0 && (
@@ -97,7 +107,7 @@ export function Selected() {
       <section>
         <h2>{step === 'mood' ? 'Picture' : 'Reference'}</h2>
         <Row label="Name"><Field label="Picture name" className="grow" value={ref.name} commit={(name) => edit((p) => ({ ...p, refs: p.refs.map((r) => (r.id === ref.id ? { ...r, name } : r)) }))} /></Row>
-        <p className="hint">{step === 'mood' ? 'Press M, then click or draw a box on what you like.' : 'Press M and draw a box around the part you want.'}</p>
+        {step !== 'mood' && <p className="hint">Press M and draw a box around the part you want.</p>}
         <button className="wide" onClick={removeSelected}><Trash2 /> Remove picture</button>
       </section>
     )
@@ -126,7 +136,7 @@ export function Inspector() {
   const picked = sel?.type === 'node' && screen ? sel.id : ''
   const path = useMemo(() => (screen && picked ? pathTo(layersOf(screen), picked) : []), [screen, picked])
   const issues = useMemo(() => (screen ? issuesOf(screen, project) : []), [screen, project])
-  if (sel?.type === 'ref') return <aside className="panel right"><Selected /></aside>
+  if (sel?.type === 'ref') return <aside className="panel right"><Selected /><Marks /></aside>
 
   const how = (
     <section>
@@ -150,7 +160,7 @@ export function Inspector() {
       </ul>
     </section>
   )
-  if (!screen) return <aside className="panel right">{how}</aside>
+  if (!screen) return <aside className="panel right"><Marks />{how}</aside>
 
   const names = project.screens.filter((s) => s.stage === screen.stage && s.id !== screen.id).map((s) => s.name)
   const node = screen.nodes.find((n) => n.id === picked)
@@ -193,6 +203,7 @@ export function Inspector() {
           {issues.length > 20 && <p className="hint">And {issues.length - 20} more.</p>}
         </section>
       )}
+      <Marks />
       {!sel && how}
     </aside>
   )

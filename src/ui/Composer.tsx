@@ -11,7 +11,7 @@ import { centre, fit, showAll, zoomBy } from './Canvas.tsx'
 import { NeedsAi } from './parts.tsx'
 import { DEVICES } from './Side.tsx'
 
-const TOOLS: [Tool, string, string, typeof Square][] = [['select', 'Select', 'V', MousePointer2], ['mark', 'Highlight and comment', 'M', SquareDashed], ['try', 'Try it', 'T', Pointer], ['pan', 'Move around', 'H', Hand]]
+const TOOLS: [Tool, string, string, typeof Square][] = [['select', 'Select', 'V', MousePointer2], ['mark', 'Comment', 'M', SquareDashed], ['try', 'Try it', 'T', Pointer], ['pan', 'Move around', 'H', Hand]]
 
 export function Toolbar() {
   const tool = use((s) => s.tool)
@@ -171,7 +171,7 @@ export function Composer() {
                   <button className="chip-main" onClick={() => set({ sel: { type: 'mark', id: m.id } })}>
                     <span className="tag" data-role={role}>{m.label}</span>{role === 'change' ? 'Change' : `Take from ${from}`}
                   </button>
-                  <button className="chip-x" aria-label={`Remove highlight ${m.label}`} onClick={() => edit((p) => ({ ...p, marks: p.marks.filter((x) => x.id !== m.id) }))}><X /></button>
+                  <button className="chip-x" aria-label={`Remove comment ${m.label}`} onClick={() => edit((p) => ({ ...p, marks: p.marks.filter((x) => x.id !== m.id) }))}><X /></button>
                 </span>
               )
             })}
