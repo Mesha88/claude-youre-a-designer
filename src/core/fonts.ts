@@ -237,9 +237,9 @@ export const PRESETS: Preset[] = [
   { name: 'Dashboard', about: 'One font, close steps and text at 14. For tools people work in all day.', fonts: [
     { for: 'body', family: 'Inter', weights: [400, 500, 600], max: 7, made: hand('compact', 14) }] },
   { name: 'Portfolio', about: 'A very big title, subtitles of their own and quiet text.', fonts: [
-    { for: 'title', family: 'Instrument Serif', weights: [400], max: 2, made: hand('large') },
+    { for: 'title', family: 'Newsreader', weights: [300], max: 2, made: hand('large') },
     { for: 'heading', family: '', weights: [500, 600], max: 3, made: ratio(1.25, 20) },
-    { for: 'body', family: 'Inter', weights: [400, 500], max: 3, made: hand('compact') }] },
+    { for: 'body', family: 'Instrument Sans', weights: [400, 500], max: 3, made: ratio(1.25, 16) }] },
   { name: 'Editorial', about: 'Serif headings, text at 18 for long reading and small sans labels.', fonts: [
     { for: 'heading', family: 'Playfair Display', weights: [600, 700], max: 3, made: ratio(1.5, 24) },
     { for: 'body', family: 'Source Serif 4', weights: [400, 600], max: 3, made: ratio(1.2, 18) },
@@ -255,7 +255,8 @@ const presetSizes = (p: Preset) => p.fonts.flatMap((f) => buildType(f.made, f.ma
 
 /** Sets fonts, weights, sizes and maximums. A typeface the person picked themselves stays, only suggested ones are swapped. */
 export function applyPreset(s: System, p: Preset): System {
-  const suggested = (f: Font) => (f.for !== 'body' && f.family === mainFont(s).family) || PRESETS.some((x) => x.fonts.some((y) => y.for === f.for && y.family === f.family))
+  // Instrument Serif was the title of an earlier Portfolio preset, so older projects have it without having picked it.
+  const suggested = (f: Font) => (f.for === 'title' && f.family === 'Instrument Serif') || (f.for !== 'body' && f.family === mainFont(s).family) || PRESETS.some((x) => x.fonts.some((y) => y.for === f.for && y.family === f.family))
   const pick = (job: Job, family: string) => { const now = s.fonts.find((f) => f.for === job); return now && !suggested(now) ? now.family : family }
   const body = pick('body', p.fonts.find((f) => f.for === 'body')!.family)
   return {

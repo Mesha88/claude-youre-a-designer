@@ -154,9 +154,6 @@ a.icon:hover { background: var(--control); color: var(--ink); }
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); }
 .font-block { margin-bottom: 3rem; }
 .font-block > .hint { margin-bottom: var(--s4); }
-.scales { display: grid; gap: var(--s1); }
-.scales button { justify-content: space-between; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.scales b { color: var(--ink); font-weight: 600; }
 .color { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) 5rem 1.75rem; gap: var(--s1); align-items: center; padding-bottom: var(--s2); }
 .color .hint { grid-column: 2 / 4; padding-inline: var(--s2); }
 .color .toggles { grid-column: 2 / 4; }

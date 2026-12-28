@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Lock, LockOpen, Plus, Trash2 } from 'lucide-react'
 import {
   JOB, JOBS, PRESETS, RATIO_NAMES, THREADS, addFont, applyPreset, closestScale, countPerFont, fontOf, heirOf, isPerFont, isPreset, limitOf, linePx, madeBy,
-  makeSizes, removeFont, setFont, setsFor, sizesOf, textStep, useOf, withMax, withSizes, type Font, type Job, type Recipe, type ScaleName, type TypeStep,
+  makeSizes, removeFont, setFont, sizesOf, textStep, useOf, withMax, withSizes, type Font, type Job, type Recipe, type TypeStep,
 } from '../core/fonts.ts'
 import { review, typeJumps, type Step, type System } from '../core/tokens.ts'
 import { pickSize, withSystem } from '../core/tree.ts'
@@ -13,7 +13,6 @@ import { Ladder } from './Ladder.tsx'
 import { RemoveButton, freeName, rename } from './parts.tsx'
 import { fontStack } from './Tree.tsx'
 
-const SCALE_LABEL: Record<ScaleName, string> = { compact: 'Compact', balanced: 'Balanced', large: 'Large', apple: 'Apple' }
 /** What typescale.org suggests each ratio for. */
 const RATIO_USE: Record<number, string> = { 1.2: 'for apps', 1.25: 'for portfolios', 1.5: 'for articles' }
 const WEIGHTS: [number, string][] = [[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold']]
@@ -143,7 +142,6 @@ function Presets({ system: s }: { system: System }) {
       <div className="presets">
         {PRESETS.map((p) => <button key={p.name} aria-pressed={p === now} title={p.about} onClick={() => change((x) => applyPreset(x, p))}>{p.name}</button>)}
       </div>
-      <p className="hint">{now?.about ?? 'Sets fonts, weights and sizes in one go. You can change everything after.'}</p>
     </section>
   )
 }
@@ -169,7 +167,7 @@ function Maximum({ system: s }: { system: System }) {
 function ScaleBuilder({ system: s, job }: { system: System; job: Job }) {
   const made = madeBy(s, job)
   const text = job === 'body'
-  const [by, setBy] = useState<Recipe['by']>(made?.by ?? 'hand')
+  const [by, setBy] = useState<'ratio' | 'thread'>(made?.by === 'thread' ? 'thread' : 'ratio')
   // What is filled in while no ratio or thread has been picked yet.
   const [ratioDraft, setRatioDraft] = useState({ by: 'ratio' as const, ratio: 0, body: textPx(s, job), even: true })
   const [threadDraft, setThreadDraft] = useState({ by: 'thread' as const, thread: 0, start: text ? 12 : textPx(s, job) })
@@ -178,45 +176,28 @@ function ScaleBuilder({ system: s, job }: { system: System; job: Job }) {
   const make = (next: Recipe) => change((x) => makeSizes(x, job, next))
   const setRatio = (patch: Partial<typeof ratioDraft>) => { const next = { ...ratio, ...patch }; setRatioDraft({ ...next, ratio: 0 }); if (next.ratio) make(next) }
   const setThread = (patch: Partial<typeof threadDraft>) => { const next = { ...thread, ...patch }; setThreadDraft({ ...next, thread: 0 }); if (next.thread) make(next) }
-  // With a low maximum two sets can end up as the same sizes, one of them is enough then.
-  const sets = setsFor(useOf(s, job)).map((scale) => {
-    const recipe = { by: 'hand' as const, scale, body: textPx(s, job) }
-    return { recipe, steps: sizes(sizesOf(makeSizes(s, job, recipe), job)) }
-  })
   const [least, most] = [text ? 12 : 8, { title: 128, heading: 64, body: 24, label: 24 }[job]]
 
   return (
     <>
       <div className="toggles" role="group" aria-label="Way to build the sizes">
-        {([['hand', 'Sets'], ['ratio', 'Ratio'], ['thread', 'Thread']] as const).map(([k, label]) => <button key={k} aria-pressed={by === k} onClick={() => setBy(k)}>{label}</button>)}
+        {([['ratio', 'Ratio'], ['thread', 'Thread']] as const).map(([k, label]) => <button key={k} aria-pressed={by === k} onClick={() => setBy(k)}>{label}</button>)}
       </div>
-      {by === 'hand' && (
-        <>
-          <p className="hint">Picked by hand: close together for text, further apart for headings.</p>
-          <div className="scales">
-            {sets.filter((x, i) => sets.findIndex((y) => y.steps === x.steps) === i).map(({ recipe, steps }) => (
-              <button key={recipe.scale} aria-pressed={steps === sizes(sizesOf(s, job))} onClick={() => make(recipe)}><b>{SCALE_LABEL[recipe.scale]}</b>{steps}</button>
-            ))}
-          </div>
-        </>
-      )}
       {by === 'ratio' && (
         <>
-          <p className="hint">Each size is the last one times the ratio. Small ratios suit apps, large ones suit articles and landing pages.</p>
-          <Row label={text ? 'Text size' : 'Smallest size'}><NumberField label={text ? 'Text size' : 'Smallest size'} value={ratio.body} min={least} max={most} commit={(body) => setRatio({ body })} /></Row>
+          {!!ratio.ratio && <Row label={text ? 'Text size' : 'Smallest size'}><NumberField label={text ? 'Text size' : 'Smallest size'} value={ratio.body} min={least} max={most} commit={(body) => setRatio({ body })} /></Row>}
           <select className="wide" aria-label="Ratio" value={ratio.ratio || ''} onChange={(e) => setRatio({ ratio: Number(e.target.value) })}>
             {!ratio.ratio && <option value="">Pick a ratio</option>}
             {RATIO_NAMES.map(([n, name]) => <option key={n} value={n}>{n} {name}{RATIO_USE[n] ? `, ${RATIO_USE[n]}` : ''}</option>)}
           </select>
-          <div className="toggles" role="group" aria-label="Rounding">
+          {!!ratio.ratio && <div className="toggles" role="group" aria-label="Rounding">
             <button aria-pressed={ratio.even} title="To 2 for text, to 4 from 20px up" onClick={() => setRatio({ even: true })}>Even numbers</button>
             <button aria-pressed={!ratio.even} onClick={() => setRatio({ even: false })}>Whole numbers</button>
-          </div>
+          </div>}
         </>
       )}
       {by === 'thread' && (
         <>
-          <p className="hint">Golden thread: the first jump is the number you pick, and every next one grows by it. A bigger number gives bigger headings.</p>
           <div className="toggles" role="group" aria-label="Golden thread">
             {THREADS.map((n) => <button key={n} aria-pressed={thread.thread === n} onClick={() => setThread({ thread: n })}>{n}</button>)}
           </div>
@@ -251,8 +232,7 @@ function Sizes({ system: s, job }: { system: System; job: Job }) {
           </div>
         ))}
       </div>
-      <button className="wide" disabled={full} onClick={add}><Plus /> Add a size</button>
-      {full && <p className="hint">{isPerFont(s) || s.fonts.length === 1 ? `The maximum is ${limitOf(s, job)}.` : `The maximum for all fonts is ${s.limits.type}.`} Raise it to add more.</p>}
+      <button className="wide" disabled={full} title={full ? 'Raise the maximum to add more' : undefined} onClick={add}><Plus /> Add a size</button>
       <button className="wide" aria-pressed={keepLines} title="When you change a size, its line height stays. Set the line heights first, then try sizes." onClick={() => setKeepLines(!keepLines)}>{keepLines ? <Lock /> : <LockOpen />} Keep line heights</button>
     </>
   )
@@ -273,7 +253,7 @@ export function FontsView({ system: s }: { system: System }) {
       {s.fonts.length === 1 ? ladder('body') : s.fonts.map((f) => (
         <section key={f.for} className="font-block">
           <h2>{JOB[f.for].label}</h2>
-          <p className="hint">{f.family}. {JOB[f.for].about}.</p>
+          <p className="hint">{f.family}</p>
           {ladder(f.for)}
         </section>
       ))}

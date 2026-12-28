@@ -96,7 +96,7 @@ test('a second font takes over the sizes that are its job, and gives them back',
   let p = { system: three, screens: [{ nodes: three.type.map((t) => ({ ...SAMPLE.nodes[0]!, style: { size: t.name } })) }] }
   const before = px(p)
   for (const job of ['title', 'heading'] as const) { p = withSystem(p, removeFont(p.system, job), true); assert.deepEqual(px(p), before, job) }
-  assert.deepEqual(list(p.system), ['body: xs 12, sm 14, base 16, lg 20, xl 24, 2xl 32, 3xl 64, 4xl 96'])
+  assert.deepEqual(list(p.system), ['body: sm 12, base 16, lg 20, xl 24, 2xl 32, 3xl 64, 4xl 96'])
   // Whatever order fonts are added and removed in, each keeps a size, names stay unique and nothing breaks a rule.
   const orders = JOBS.filter((j) => j !== 'body').flatMap((a, _, l) => l.filter((b) => b !== a).map((b) => [a, b, l.find((c) => c !== a && c !== b)!]))
   for (const order of orders) for (const scale of SCALE_NAMES) {
@@ -139,11 +139,14 @@ test('every preset passes its own check and can be drawn', () => {
   }
   const [product, , portfolio, editorial] = PRESETS
   const px = (s = DEFAULT_SYSTEM) => s.fonts.map((f) => [f.for, f.family, sizesOf(s, f.for).map((t) => t.px).join(' ')].join(' '))
-  assert.deepEqual(px(applyPreset(DEFAULT_SYSTEM, portfolio!)), ['title Instrument Serif 64 96', 'heading Inter 20 24 32', 'body Inter 12 14 16'])
+  assert.deepEqual(px(applyPreset(DEFAULT_SYSTEM, portfolio!)), ['title Newsreader 64 96', 'heading Instrument Sans 20 24 32', 'body Instrument Sans 12 16 20'])
   assert.deepEqual(px(applyPreset(applyPreset(DEFAULT_SYSTEM, editorial!), product!)), ['body Inter 12 14 16 20 24 32 48'])
   // Their own typeface stays.
-  const own = setFont(DEFAULT_SYSTEM, 'body', { family: 'Instrument Sans' })
-  assert.deepEqual(applyPreset(own, portfolio!).fonts.map((f) => f.family), ['Instrument Serif', 'Instrument Sans', 'Instrument Sans'])
+  const own = setFont(DEFAULT_SYSTEM, 'body', { family: 'Figtree' })
+  assert.deepEqual(applyPreset(own, portfolio!).fonts.map((f) => f.family), ['Newsreader', 'Figtree', 'Figtree'])
+  const old = applyPreset(DEFAULT_SYSTEM, portfolio!)
+  old.fonts[0]!.family = 'Instrument Serif'
+  assert.equal(applyPreset(old, portfolio!).fonts[0]!.family, 'Newsreader', 'the title an earlier preset set was not picked by hand')
 })
 
 test('every way to build sizes works for every font', () => {
