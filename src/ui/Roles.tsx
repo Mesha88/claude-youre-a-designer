@@ -1,21 +1,20 @@
-// Semantic colors, category by category. The middle shows each one big with a piece of interface under it, the side says which shade it is.
-import { useMemo, useState, type FormEvent } from 'react'
-import { Check, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
+// Semantic colors. The middle shows each category as a row of boxes, every color doing its job: a fill, a text or a line. The side says which shade each one is.
+import { useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import { Plus, Sparkles, Trash2 } from 'lucide-react'
 import { askForRoles } from '../ai.ts'
-import { exampleNodes } from '../core/components.ts'
-import { BASICS } from '../core/palette.ts'
+import { onTop } from '../core/color.ts'
+import { BASICS, isStatus, type Part } from '../core/palette.ts'
 import {
-  COLOR_JOBS, PER_CATEGORY, accept, byCategory, contrasts, countOf, labelOf, nameFor, ownRole, suggest, withCount, type Entry, type Role, type State, type Suggestion, type Use,
+  COLOR_JOBS, accept, behind, byCategory, labelOf, nameFor, ownRole, suggest, type Entry, type Role, type State, type Suggestion, type Use,
 } from '../core/roles.ts'
-import { drawn, type Drawn, type System } from '../core/tokens.ts'
+import { drawn, type System } from '../core/tokens.ts'
 import { edit, editSystem, get, say, set, use } from '../store.ts'
 import { Field } from './controls.tsx'
-import { fixPalette, onTop } from './Palette.tsx'
-import { NeedsAi, RemoveButton, ShadePicker, rename, usedBy, useReady } from './parts.tsx'
-import { Tree } from './Tree.tsx'
+import { fixPalette } from './Palette.tsx'
+import { NeedsAi, RemoveButton, ShadePicker, rename, useReady } from './parts.tsx'
 
 const USES: [Use, string][] = [['fill', 'Fill'], ['text', 'Text'], ['line', 'Line']]
-const SEE = { normal: 'Normal', blind: 'Red-green blind', grey: 'Grey' }
+const SEE = { normal: 'Normal', blind: 'Red-green blind', grey: 'Gray' }
 
 const take = (picks: Suggestion[]) => { editSystem({ roles: accept(get().project.system.roles, picks) }); set({ proposal: null }) }
 const patch = (name: string, change: Partial<Role>) => editSystem({ roles: get().project.system.roles.map((r) => (r.name === name ? { ...r, ...change } : r)) })
@@ -35,8 +34,9 @@ export function RolesView({ system }: { system: System }) {
       </div>
     )
   }
+  const groups = byCategory(look, look.roles).map(([group, list]) => [group, list.filter((e) => e.hex)] as const).filter(([, list]) => list.length)
   return (
-    <div className="roles" data-see={see}>
+    <div className="roles" data-see={see} style={{ '--cols': Math.max(4, ...groups.map(([, list]) => list.length)) } as CSSProperties}>
       <div className="row">
         <span className="hint">See it as</span>
         <div className="toggles" role="group" aria-label="See it as">
@@ -44,37 +44,36 @@ export function RolesView({ system }: { system: System }) {
         </div>
       </div>
       <svg width="0" height="0" aria-hidden><filter id="red-green"><feColorMatrix values="0.367 0.861 -0.228 0 0  0.280 0.673 0.047 0 0  -0.012 0.043 0.969 0 0  0 0 0 1 0" /></filter></svg>
-      {byCategory(look, look.roles).map(([group, list]) => list.length > 0 && (
-        <section key={group}>
-          <h2>{group}</h2>
-          <div className="uses">
-            {list.map((e) => e.hex && <Shown key={idOf(e.role.name, e.state)} entry={e} look={look} why={proposal?.roles.find((r) => (r.job ? r.job === e.role.job : r.name === e.role.name))?.why ?? COLOR_JOBS[e.role.job]?.why} />)}
-          </div>
-        </section>
+      {([['Interface', false], ['System', true]] as const).map(([title, status]) => [title, groups.filter(([group]) => isStatus(group.toLowerCase() as Part) === status)] as const).map(([title, its]) => its.length > 0 && (
+        <div key={title} className="role-side">
+          <h2>{title}</h2>
+          {its.map(([group, list]) => (
+            <section key={group}>
+              <h3>{group}</h3>
+              <div className="uses">
+                {list.map((e) => <Shown key={idOf(e.role.name, e.state)} entry={e} on={behind(look, look.roles, e.role)} why={proposal?.roles.find((r) => (r.job ? r.job === e.role.job : r.name === e.role.name))?.why} />)}
+              </div>
+            </section>
+          ))}
+        </div>
       ))}
     </div>
   )
 }
 
-function Shown({ entry: { role, state, label, hex }, look, why }: { entry: Entry; look: Drawn; why?: string }) {
-  const color = look.colors.find((c) => c.name === role.name)!
-  // Hover and pressed are drawn as if that were the resting color, so the example has exactly the color above it.
-  const as = state === 'ref' ? look : { ...look, colors: look.colors.map((c) => (c === color ? { ...c, hex, hover: '', pressed: '' } : c)) }
-  const seen = state === 'ref' ? contrasts(look.colors, color) : []
+/** on: what a text or a line sits on. */
+function Shown({ entry: { role, state, label, hex }, on, why }: { entry: Entry; on: string; why?: string }) {
+  const id = idOf(role.name, state)
+  const kind = role.use[0] ?? 'fill'
+  const look = kind === 'text' ? { background: on, color: hex } : kind === 'line' ? { background: on, color: onTop(on), '--edge': hex } : { background: hex, color: onTop(hex) }
   return (
-    <article id={idOf(role.name, state)} className="use">
-      <div className="swatched">
-        <div className="box" style={{ background: hex, color: onTop(hex) }}><h3>{label}</h3><span>{hex}</span></div>
-        <Tree nodes={exampleNodes(color, as)} system={as} onUse={() => {}} />
-      </div>
-      <p className="hint">{[...new Set([idOf(role.name, state).slice(4), role[state] === 'auto' ? 'a bit darker' : role[state]])].join(', ')}</p>
-      {state === 'ref' && why && <p>{why}</p>}
-      {seen.length > 0 && (
-        <ul className="sees" aria-label="Contrast">
-          {seen.map((x) => <li key={x.on} className={x.bad ? 'warn' : undefined}>{x.bad ? <TriangleAlert /> : <Check />}{(x.bad?.got ?? x.rest).toFixed(1)} on {x.on}{x.bad?.when}</li>)}
-        </ul>
-      )}
-    </article>
+    <figure id={id} className="use">
+      <div className="shade" data-kind={kind} style={look as CSSProperties} title={[id.slice(4), hex, why].filter(Boolean).join(', ')}><strong>{label}</strong></div>
+      <figcaption>
+        <span>{role[state] === 'auto' ? 'A bit darker' : role[state]}</span>
+        <span>{hex}</span>
+      </figcaption>
+    </figure>
   )
 }
 
@@ -95,7 +94,6 @@ export function RolesEditor({ system }: { system: System }) {
     return (
       <section>
         <h2>Picked by the AI for your product</h2>
-        <p className="hint">The preview shows these picks. Your own colors stay as they are until you use them.</p>
         <button className="wide primary" onClick={() => take(proposal.roles)}>Use these colors</button>
         <button className="wide" onClick={() => set({ proposal: null })}>Keep mine</button>
       </section>
@@ -103,12 +101,6 @@ export function RolesEditor({ system }: { system: System }) {
   }
   const groups = byCategory(system, system.roles)
   const offers = suggest(system)
-  const count = countOf(system.roles)
-  const setCount = (n: number) => {
-    const next = withCount(system, n, (name) => !!usedBy('roles', name))
-    editSystem({ roles: next.roles })
-    if (countOf(next.roles) !== n) say('Colors that your designs use have stayed.')
-  }
   const addOwn = (group: string) => {
     const role = ownRole(system, group)
     editSystem({ roles: [...system.roles, role] })
@@ -125,13 +117,6 @@ export function RolesEditor({ system }: { system: System }) {
   }
   return (
     <>
-      <section>
-        <h2>Colors per category</h2>
-        <div className="toggles" role="group" aria-label="Colors per category">
-          {PER_CATEGORY.map((n) => <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n}</button>)}
-        </div>
-        <p className="hint">Gives every category up to this many standard colors. The ones you made yourself stay.</p>
-      </section>
       <section className="categories">
         {groups.map(([group, list]) => (
           <details key={group} open={list.length > 0}>
@@ -168,12 +153,12 @@ function AddColor({ group, list, offers, own }: { group: string; list: Entry[]; 
     pointSoon(name, state)
   }
   return (
-    <select className="wide" aria-label={`Add a color to ${group}`} value="" onChange={(e) => add(e.target.value)}>
+    <label className="add-pick"><Plus /><select aria-label={`Add a color to ${group}`} value="" onChange={(e) => add(e.target.value)}>
       <option value="" disabled hidden>Add a color</option>
       <option value="own">Your own</option>
       {missing.length > 0 && <optgroup label="Standard">{missing.map((x) => <option key={x.job} value={x.job}>{labelOf(x)}</option>)}</optgroup>}
       {states.length > 0 && <optgroup label="Hover and pressed">{states.map(({ role, state }) => <option key={role.name + state} value={`${role.name}:${state}`}>{labelOf(role, state)}</option>)}</optgroup>}
-    </select>
+    </select></label>
   )
 }
 

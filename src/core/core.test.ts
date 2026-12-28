@@ -7,7 +7,6 @@ import { runTool } from '../../server/build.ts'
 import { flatten, readAnswer } from '../../server/claude.ts'
 import { userContent } from '../../server/prompt.ts'
 import { contrast, fromHsl, fromHsv, hsl, hsv, lch, toHex } from './color.ts'
-import { exampleNodes } from './components.ts'
 import { BASICS, COUNTS, USUAL, accentFor, addMissing, recommend, reviewPalette, shades, tonesFor, type Palette } from './palette.ts'
 import {
   JOBS, PRESETS, RATIO_NAMES, SCALE_NAMES, THREADS, addFont, allWeights, applyPreset, buildType, closestScale, countPerFont, isPreset, limitOf, linePx, madeBy, makeSizes, removeFont, setFont,
@@ -16,7 +15,7 @@ import {
 import { addComponents, componentFrom, detach, exampleOf, flat, resolve, twins } from './library.ts'
 import { act, isOn, reveal, shown, start } from './play.ts'
 import type { Direction } from './protocol.ts'
-import { COLOR_JOBS, PER_CATEGORY, accept, byCategory, colorsOf, countOf, makeReadable, missingJobs, nameFor, ownRole, proposalProblems, reviewRoles, standard, suggest, withCount, withPalette, withShades, withStates } from './roles.ts'
+import { COLOR_JOBS, PER_CATEGORY, accept, behind, byCategory, colorsOf, countOf, makeReadable, missingJobs, nameFor, ownRole, proposalProblems, reviewRoles, standard, suggest, withPalette, withShades, withStates } from './roles.ts'
 import { applyRule, ruleProblems, type RuleAnswer } from './rule.ts'
 import { sample } from './sample.ts'
 import { applyDirection, approved, directionProblems, directionText, tasteProblems, tokensCss, withScale } from './taste.ts'
@@ -441,13 +440,6 @@ test('suggested semantic colors are readable in every state, for any brand and p
     for (const n of PER_CATEGORY) assert.deepEqual(reviewRoles(p, accept([], standard(p, n))), [], `${brand} on ${base}, ${count} shades, ${n} in each category`)
     const [off, fill] = ['text-disabled', 'bg-disabled'].map((x) => colorsOf(p, roles).find((c) => c.job === x)!.hex)
     assert.ok(contrast(off!, fill!) > 1.2 && contrast(off!, base) > contrast(fill!, base), `disabled text shows on its button, ${brand} on ${base}, ${count} shades: ${off} on ${fill}`)
-    if (count !== USUAL) continue
-    const s = drawn({ ...DEFAULT_SYSTEM, ...p, roles })
-    for (const c of s.colors) {
-      const nodes = exampleNodes(c, s)
-      assert.deepEqual(check(nodes, s, ['trip', 'trips', 'saved', 'settings', 'rules']), [], `${c.name}, ${brand} on ${base}`)
-      assert.ok(nodes.some((n) => [n.style.bg, n.style.fg, n.style.border].includes(c.name)), `${c.name} is on its own example`)
-    }
   }
 })
 
@@ -472,25 +464,22 @@ test('the number decides how many colors every category has', () => {
   assert.deepEqual(brand.map((e) => e.label), ['Default', 'Hover', 'Pressed', 'Light'])
   assert.equal(new Set(brand.map((e) => e.hex)).size, 4, 'four different colors')
   for (const n of PER_CATEGORY) {
-    const s = withCount(DEFAULT_SYSTEM, n)
-    assert.deepEqual([countOf(s.roles), sizes(s.roles).Background, sizes(s.roles).Brand, sizes(s.roles).Border], [n, n, n, n])
-    assert.ok(Object.values(sizes(s.roles)).every((x) => x <= n))
-    assert.deepEqual(byCategory(s, withCount(s, 4).roles), byCategory(DEFAULT_SYSTEM, DEFAULT_SYSTEM.roles))
+    const roles = accept([], standard(DEFAULT_SYSTEM, n))
+    assert.deepEqual([countOf(roles), sizes(roles).Background, sizes(roles).Brand, sizes(roles).Border], [n, n, n, n])
+    assert.ok(Object.values(sizes(roles)).every((x) => x <= n))
   }
 })
 
-test('colors of your own and colors in use stay when the number changes', () => {
+test('colors of your own get a name that fits their category, and come right after the brand', () => {
+  const label = { ...ownRole(DEFAULT_SYSTEM, 'Text on color'), ref: 'white' }
+  assert.equal(behind(DEFAULT_SYSTEM, [...DEFAULT_SYSTEM.roles, label], label), '#000000', 'white text without a fill of its own still shows')
   const own = ownRole(DEFAULT_SYSTEM, 'Side bar')
   assert.deepEqual([own.name, own.use], ['side-bar-default', ['fill']])
   const s = { ...DEFAULT_SYSTEM, roles: [...DEFAULT_SYSTEM.roles, own] }
   assert.equal(ownRole(s, 'Side bar').name, 'side-bar-new')
   const main = s.roles.find((r) => r.job === 'bg-brand')!
   assert.deepEqual([nameFor(own, 'Very strong'), nameFor(own, 'side-bar-dark'), nameFor(own, ' ! '), nameFor(main, 'Main'), nameFor({ ...main, name: 'brand-main' }, 'default')], ['side-bar-very-strong', 'side-bar-dark', '', 'brand-main', 'bg-brand'])
-  const two = withCount(s, 2, (name) => name === 'bg-dark')
-  assert.deepEqual(['side-bar-default', 'bg-dark', 'bg-weak'].map((name) => two.roles.some((r) => r.name === name)), [true, true, false])
-  assert.equal(byCategory(s, s.roles).at(-1)![0], 'Side bar')
-  const shade = withCount({ ...s, roles: s.roles.map((r) => (r.job === 'bg-brand' ? { ...r, hover: 'brand-900' } : r)) }, 6)
-  assert.equal(shade.roles.find((r) => r.job === 'bg-brand')!.hover, 'brand-900', 'a hover picked by hand')
+  assert.deepEqual(byCategory(s, s.roles).slice(0, 3).map(([group]) => group), ['Brand', 'Side bar', 'Background'])
 })
 
 test('a project from before categories keeps the hover colors people see and drops the rest', () => {

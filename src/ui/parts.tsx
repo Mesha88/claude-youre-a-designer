@@ -13,7 +13,7 @@ const RESERVED = ['hug', 'fill', 'page', 'white', 'black']
 const count = (n: number, what: string) => (n ? `${n} ${what}${n > 1 ? 's' : ''}` : '')
 
 /** What still points at a token, in words, or '' when it can go. */
-export function usedBy(group: Group, name: string): string {
+function usedBy(group: Group, name: string): string {
   const { system: s, screens } = get().project
   if (group === 'palette') return count(s.roles.filter((r) => STATES.some((k) => familyOf(r[k]) === name)).length, 'semantic color')
   const layers = screens.reduce((n, x) => n + usesOf(x.nodes, group, name), 0)

@@ -71,6 +71,9 @@ export function parseHex(text: string): string | null {
   return `#${h.toLowerCase()}`
 }
 
+/** White or black, whichever can be read on it. */
+export const onTop = (hex: string) => (contrast(hex, '#ffffff') >= 4.5 ? '#ffffff' : '#000000')
+
 /** Hue 0 to 360, strength and brightness 0 to 1, the way color boxes work. */
 export type Hsv = [h: number, s: number, v: number]
 

@@ -1,5 +1,5 @@
 // Semantic colors: what each shade is for, how it changes on hover and press, and what has to stay readable on it.
-import { contrast, lch } from './color.ts'
+import { contrast, lch, onTop } from './color.ts'
 import { USUAL, curve, familyOf, isDark, shades, tonesFor, type Palette, type Part, type Shade, type Tone } from './palette.ts'
 
 export type Use = 'fill' | 'text' | 'line'
@@ -123,11 +123,12 @@ export function nameFor(role: Role, label: string): string {
 /** One row of the list: a color, or what it turns into on hover or when pressed. hex is '' when its shade is gone. */
 export interface Entry { role: Role; state: State; label: string; hex: string }
 
-/** All semantic colors, category by category. Standard categories come first, also when they are empty. */
+/** All semantic colors, category by category: the brand, the user's own categories, then the standard ones, also when they are empty. */
 export function byCategory(p: Palette, roles: Role[]): [group: string, list: Entry[]][] {
   const colors = colorsOf(p, roles)
   const at = (r: Role) => (ORDER.includes(r.job) ? ORDER.indexOf(r.job) : ORDER.length)
-  return [...new Set([...Object.values(COLOR_JOBS).map((j) => j.group), ...roles.map(groupOf)])].map((group) => [group, roles
+  const standard = Object.values(COLOR_JOBS).map((j) => j.group)
+  return [...new Set(['Brand', ...roles.map(groupOf).filter((g) => !standard.includes(g)), ...standard])].map((group) => [group, roles
     .filter((r) => groupOf(r) === group).sort((a, b) => at(a) - at(b))
     .flatMap((role) => {
       const color = colors.find((c) => c.name === role.name)
@@ -152,8 +153,17 @@ const PAIRS: [front: string, back: string, need: number][] = [
   ['border-strong', 'page', 3], ['border-brand', 'page', 3], ['border-danger', 'page', 3], ['bg-success', 'page', 3], ['bg-warning', 'page', 3], ['bg-info', 'page', 3],
 ]
 
+/** What a text color or a line usually sits on, to show it there. */
+export function behind(p: Palette, roles: Role[], role: Role): string {
+  const { job } = role, x = job.slice(job.indexOf('-') + 1), on = groupOf(role) === 'Text on color'
+  const under = on ? `bg-${x.slice(3)}` : job !== 'border-danger' && STATUSES.includes(x as Status) ? `bg-${x}-weak` : 'page'
+  const colors = colorsOf(p, roles), back = colors.find((c) => c.job === under)?.hex
+  // The fill it was made for is not there, so it shows on whatever it can be read on.
+  return back ?? (on ? onTop(colors.find((c) => c.name === role.name)?.hex ?? p.base) : p.base)
+}
+
 /** How well a color can be seen on everything it sits on. */
-export function contrasts(colors: Color[], front: Color) {
+function contrasts(colors: Color[], front: Color) {
   return PAIRS.filter(([job]) => job === front.job).flatMap(([, job, need]) => {
     const back = colors.find((c) => c.job === job)
     if (!back) return []
@@ -245,17 +255,6 @@ export const countOf = (roles: Role[]) => PER_CATEGORY.find((n) => ORDER.every((
   const r = roles.find((x) => x.job === name)
   return STATES.every((k) => !!r?.[k] === inSet(name, k, n))
 }))
-
-/** Gives every category n standard colors. The user's own stay, and so does whatever stays() says is still needed. */
-export function withCount<S extends Palette & { roles: Role[] }>(s: S, n: number, stays: (name: string) => boolean = () => false): S {
-  const roles = s.roles.flatMap((r) => {
-    if (!COLOR_JOBS[r.job]) return [r]
-    const needed = stays(r.name)
-    const state = (k: 'hover' | 'pressed') => (inSet(r.job, k, n) ? r[k] || 'auto' : needed ? r[k] : '')
-    return needed || inSet(r.job, 'ref', n) ? [{ ...r, hover: state('hover'), pressed: state('pressed') }] : []
-  })
-  return { ...s, roles: accept(roles, standard(s, n).filter((x) => !roles.some((r) => r.job === x.job))) }
-}
 
 // ---------- changing ----------
 

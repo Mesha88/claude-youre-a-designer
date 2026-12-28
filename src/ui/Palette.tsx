@@ -1,7 +1,7 @@
 // The palette: every color with its shades. The side has the color box.
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { Check, Plus, RotateCcw } from 'lucide-react'
-import { contrast, parseHex, toHex } from '../core/color.ts'
+import { contrast, onTop, parseHex, toHex } from '../core/color.ts'
 import { accentFor, addMissing, familyOf, goodFor, inOrder, isDark, isStatus, newScale, recommend, shades, tonesFor, type Scale } from '../core/palette.ts'
 import { withPalette } from '../core/roles.ts'
 import type { System } from '../core/tokens.ts'
@@ -38,8 +38,6 @@ const inBox = ({ palette, tones }: System, color: string): [scale: Scale | undef
   return !whole && scale && tones.some((t) => t.name === tone) ? [scale, tone] : [whole ?? scale ?? palette.find((s) => s.part === 'brand') ?? palette[0], '']
 }
 const taken = () => get().project.system.palette.map((s) => s.name)
-
-export const onTop = (hex: string) => (contrast(hex, '#ffffff') >= 4.5 ? '#ffffff' : '#000000')
 
 export function PaletteView({ system }: { system: System }) {
   const [scale, tone] = inBox(system, use((s) => s.color))

@@ -254,33 +254,44 @@ input[type='range']::-moz-range-thumb { width: 1.25rem; height: 1.25rem; border-
 .contrast input[type='range']::-moz-range-thumb { width: var(--thumb); height: 1.5rem; border-radius: var(--r1); background: var(--shade); border: 1px solid #ffffffb3; }
 
 /* semantic colors */
-.roles { display: grid; gap: 3rem; }
-.roles > section { display: grid; gap: var(--s4); }
-.roles > section > h2 { font-size: var(--t4); }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--s8) 3rem; }
+.roles > .row { grid-column: 1 / -1; }
+.role-side { display: grid; align-content: start; gap: var(--s4); min-width: 0; }
+/* One size for every box, whatever its category holds. What doesn't fit goes on the next line. */
+.roles h2 { font-size: var(--t3); }
+.roles h3 { margin: 0 0 var(--s2); font-size: inherit; font-weight: 450; color: var(--ink-2); }
 .roles > svg { position: absolute; }
-.roles[data-see='blind'] .uses { filter: url(#red-green); }
-.roles[data-see='grey'] .uses { filter: grayscale(1); }
-/* Four next to each other, or fewer when they would get narrower than 11rem. */
-.uses { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(11rem, (100% - 3 * var(--s4)) / 4), 1fr)); gap: var(--s6) var(--s4); }
-.use { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; border-radius: var(--r1); outline: 2px solid transparent; outline-offset: 0.5rem; scroll-margin: var(--s6); }
-.swatched { display: grid; grid-template-rows: auto 7rem; border-radius: var(--r1); overflow: hidden; box-shadow: 0 0 0 1px #ffffff1f; margin-bottom: var(--s1); }
-.box { display: flex; flex-direction: column; justify-content: flex-end; min-height: 6rem; padding: var(--s2) var(--s3); }
-.use h3 { margin: 0; font-size: var(--t3); font-weight: 600; }
-.use p:not(.hint) { color: var(--ink-2); }
-.sees { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.sees li { display: flex; align-items: center; gap: var(--s1); }
-.sees li:not(.warn) svg { color: var(--good); }
+.roles[data-see='blind'] .shade { filter: url(#red-green); }
+.roles[data-see='grey'] .shade { filter: grayscale(1); }
+.uses { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5rem, (100% - (var(--cols) - 1) * 0.125rem) / var(--cols)), 1fr)); column-gap: 0.125rem; }
+/* The colors of a line share their rows, so a value stays in line when a longer name next to it wraps. */
+.use { display: grid; grid-row: span 3; grid-template-rows: subgrid; min-width: 0; margin: 0; border-radius: var(--r1); outline: 2px solid transparent; outline-offset: 0.125rem; scroll-margin: var(--s6); }
+.use figcaption { display: grid; grid-row: 2 / -1; grid-template-rows: subgrid; row-gap: 0.125rem; padding: var(--s2) var(--s2) 0; font-variant-numeric: tabular-nums; }
+.use figcaption > :last-child { color: var(--ink-3); }
+.use strong { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use .shade { height: 3.5rem; box-shadow: inset 0 0 0 1px #ffffff1a; transition: background-color 350ms ease-in-out; }
+/* A color that hover and pressed follow runs through them one after the other. */
+.use:nth-child(2) .shade { transition-delay: 90ms; } .use:nth-child(3) .shade { transition-delay: 180ms; }
+.use .shade[data-kind='text'] { font-size: 1rem; }
+.use .shade[data-kind='line'] { box-shadow: inset 0 0 0 4px var(--edge); padding-inline: var(--s3); }
+.use:first-child .shade { border-start-start-radius: var(--r1); border-end-start-radius: var(--r1); }
+.use:last-child .shade { border-start-end-radius: var(--r1); border-end-end-radius: var(--r1); }
 .categories details { display: grid; gap: var(--s1); }
 .categories summary { padding-block: var(--s1); font-weight: 600; cursor: pointer; border-radius: var(--r1); }
 .categories summary::marker { font-size: 0.625rem; color: var(--ink-3); }
 .categories .nav-count { float: right; font-weight: 450; }
-.categories details > select { margin-block: var(--s1) var(--s2); color: var(--ink-2); }
-.role { display: grid; grid-template-columns: minmax(0, 1fr) 5.75rem auto; gap: var(--s1); align-items: center; }
+/* A dropdown that looks like a quiet button. */
+.add-pick { position: relative; display: block; width: fit-content; margin-block: var(--s1) var(--s2); color: var(--ink-2); }
+.add-pick svg { position: absolute; left: var(--s2); top: 50%; translate: 0 -50%; pointer-events: none; }
+.add-pick select { appearance: none; padding-left: 1.75rem; background: none; cursor: pointer; }
+.add-pick:hover select:not(:disabled) { border-color: transparent; background: var(--control); color: var(--ink); }
+.role { display: grid; grid-template-columns: minmax(0, 1fr) 6.25rem auto; column-gap: var(--s1); align-items: center; }
+.role-name .swatch { width: 1.25rem; height: 1.25rem; border-radius: var(--r1); }
 .role > .icon { padding: var(--s1); opacity: 0; }
 .role:is(:hover, :focus-within) > .icon { opacity: 1; }
 .role:is(:hover, :focus-within) > .icon:disabled { opacity: 0.45; }
 .role > .shade-picker { padding-inline: 0.375rem; }
-.role-name { justify-content: flex-start; gap: 0.375rem; padding-inline: 0.125rem; background: none; min-width: 0; }
+.role-name { align-self: stretch; justify-content: flex-start; gap: var(--s2); padding: 0 var(--s1) 0 0; background: none; min-width: 0; }
 .role-name[aria-expanded='true'] { background: var(--control); }
 .role-body { grid-column: 1 / -1; display: grid; gap: var(--s2); padding: var(--s2) 0 var(--s4); }
 
@@ -290,10 +301,10 @@ input[type='range']::-moz-range-thumb { width: 1.25rem; height: 1.25rem; border-
   .shade-picker, .shade-picker::picker(select) { appearance: base-select; }
   .shade-picker { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--s1); min-height: 0; white-space: nowrap; overflow: hidden; }
   .shade-picker::picker-icon { flex-shrink: 0; font-size: 0.625rem; color: var(--ink-3); }
-  .shade-picker::picker(select) { width: 25rem; max-height: 26rem; margin-block: var(--s1); padding: var(--s2); border: 0; border-radius: var(--r2); background: var(--panel); color: var(--ink); box-shadow: var(--pop); }
+  .shade-picker::picker(select) { width: 30rem; max-height: 26rem; margin-block: var(--s1); padding: var(--s2); border: 0; border-radius: var(--r2); background: var(--panel); color: var(--ink); box-shadow: var(--pop); }
   /* The browser draws the group's name as the first cell, so it gets a column and every row of shades starts after it. */
-  .shade-picker optgroup { display: grid; grid-template-columns: 4rem repeat(4, minmax(0, 1fr)); gap: var(--s1); padding-top: var(--s1); font-weight: 450; color: var(--ink-3); }
-  .shade-picker optgroup option:nth-child(4n + 1) { grid-column: 2; }
+  .shade-picker optgroup { display: grid; grid-template-columns: 4rem repeat(5, minmax(0, 1fr)); gap: var(--s1); padding-top: var(--s1); font-weight: 450; color: var(--ink-3); }
+  .shade-picker optgroup option:nth-child(5n + 1) { grid-column: 2; }
   .shade-picker option { display: grid; justify-items: start; gap: var(--s1); min-height: 0; min-width: 0; padding: var(--s1); border-radius: var(--r1); font-size: var(--t1); color: var(--ink-2); overflow: hidden; }
   .shade-picker option::checkmark { display: none; }
   .shade-picker optgroup option::before { content: ''; justify-self: stretch; height: 1.75rem; border-radius: 0.1875rem; background: var(--shade); box-shadow: inset 0 0 0 1px #ffffff26; }
@@ -559,9 +570,8 @@ code { padding: 0.0625rem var(--s1); border-radius: 0.1875rem; background: var(-
   .system { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
   .topbar-next { max-width: 11rem; }
   .nav { gap: var(--s1); }
-  .system { grid-template-columns: 12rem minmax(0, 1fr) 17.5rem; }
   .ramp { grid-template-columns: 5rem minmax(0, 1fr); }
-  .shade { padding-inline: var(--s1); }
+  .shade, .use figcaption { padding-inline: var(--s1); }
   .ramp.head :is(span, small) { text-indent: var(--s1); }
   .ramp-shades > small:last-child { display: flex; justify-content: flex-end; text-indent: 0; }
   .ladder.with-jumps { --cols: 4.5rem 2.5rem 4.5rem minmax(0, 1fr) 11rem; }
