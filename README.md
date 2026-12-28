@@ -10,7 +10,7 @@ You go through six steps. You can always go back.
 
 1. **Moodboard.** Drop in pictures or paste a link, which brings in the three main pages of that site. Comment on what you like, or ask the AI why something looks good. The AI sums it up into a few directions and you approve one.
 2. **Design system.** Set font sizes, colors, semantic colors (such as "main button" or "weak text"), spacing, corners and sizes. The app shows whether the steps are regular and the text is readable. Then you lock it.
-3. **Plan.** Describe a page and get a grey, low-detail version that you can click through right away, so you can work out what it does before how it looks. A feature is the way through several pages, such as "Book a table", and the Flow tab draws it with arrows. The Blueprint tab lays out everything together: the screens, the flow and what each part does.
+3. **Plan.** Describe a page and get a grey, low-detail version that you can click through right away, so you can work out what it does before how it looks. Text shows as bars, and one click shows the words. A feature is the way through several pages, such as "Book a table", and the Flow tab draws it with arrows. The Blueprint tab lays out everything together: the screens, the flow and what each part does.
 4. **Brief.** The AI writes down what the pages and features do. You can edit it.
 5. **Design.** The screens get their real look on a canvas. You can click around in them.
 6. **Build.** Pick what to build with, such as Next.js or SwiftUI. The AI proposes a plan, you change what you want, and it writes the code.

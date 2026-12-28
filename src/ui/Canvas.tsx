@@ -169,6 +169,7 @@ export function Canvas({ children }: { children: ReactNode }) {
       if (key === 'v') set({ tool: 'select' })
       if (key === 't' && (get().step === 'design' || inPrototype(get()))) set({ tool: 'try' })
       if (key === 'g' && get().step !== 'mood') showGroups()
+      if (key === 'w' && get().step === 'plan') set({ words: !get().words })
       if (key === 'm') set({ tool: 'mark' })
       if (key === 'h') set({ tool: 'pan' })
       if (e.shiftKey && e.code === 'Digit1') fit()

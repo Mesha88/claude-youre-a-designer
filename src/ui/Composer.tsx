@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Group, Hand, ImagePlus, Link, Maximize, MousePointer2, Pointer, Square, SquareDashed, X } from 'lucide-react'
+import { Group, Hand, ImagePlus, Link, Maximize, MousePointer2, Pointer, Square, SquareDashed, Type, X } from 'lucide-react'
 import { addImages, addSites, linksIn } from '../ai.ts'
 import { aside, inPrototype, say, set, use, type Tool } from '../store.ts'
 import { centre, fit, showAll, showGroups, zoomBy } from './Canvas.tsx'
@@ -10,7 +10,7 @@ export function Toolbar() {
   const tool = use((s) => s.tool)
   const zoom = use((s) => s.view.z)
   const step = use((s) => s.step)
-  const outline = use((s) => s.outline), proto = use(inPrototype)
+  const outline = use((s) => s.outline), proto = use(inPrototype), words = use((s) => s.words)
   const file = useRef<HTMLInputElement>(null)
   return (
     <div className="toolbar" data-ui>
@@ -18,6 +18,7 @@ export function Toolbar() {
         <button key={id} className={id === 'pan' ? 'icon extra' : 'icon'} aria-pressed={tool === id} aria-label={name} title={`${name} (${key})`} onClick={() => set({ tool: id })}><Icon /></button>
       ))}
       {step !== 'mood' && <button className="icon extra" aria-label="Show groups" aria-pressed={outline} title="Show the edges of every group and layer (G)" onClick={showGroups}><Group /></button>}
+      {step === 'plan' && <button className="icon" aria-label="Show words" aria-pressed={words} title="Show the words (W)" onClick={() => set({ words: !words })}><Type /></button>}
       {step !== 'plan' && <button className="icon" aria-label="Add images" title="Add images. You can also drop or paste them." onClick={() => file.current!.click()}><ImagePlus /></button>}
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void addImages([...e.target.files!], centre()).then(showAll); e.target.value = '' }} />
       <span className="divider" />

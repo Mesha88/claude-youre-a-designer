@@ -2,8 +2,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { deviceHeight } from '../ai.ts'
 import type { System } from '../core/tokens.ts'
-import { wirePage } from '../core/wire.ts'
-import { get, inPrototype, move, say, set, type Rect } from '../store.ts'
+import { wirePage, wrapLoose } from '../core/wire.ts'
+import { get, inBars, inPrototype, move, say, set, use, type Rect } from '../store.ts'
 
 /** Drawn over everything on the canvas: the edges of each group. --z keeps them one pixel wide at any zoom.
     A filter makes body the frame for what is fixed, so it has to be as high as the window. */
@@ -17,14 +17,16 @@ export const WireFrame = memo(function WireFrame({ html, system, width, selected
   const frame = useRef<HTMLIFrameElement>(null)
   const [ready, setReady] = useState(0)
   const [box, setBox] = useState<Rect | null>(null)
-  const { type, space, radius, fonts } = system
+  const bars = use(inBars)
+  const { type, space, radius } = system
   // The empty page loads once and content is swapped in, so it doesn't flash while the AI is drawing.
-  const page = useMemo(() => wirePage({ type, space, radius, fonts } as System, '').replace('</head>', `${EDGES}</head>`), [type, space, radius, fonts])
+  const page = useMemo(() => wirePage(system, '').replace('</head>', `${EDGES}</head>`), [type, space, radius])
 
   useLayoutEffect(() => {
     const [el, body] = [frame.current!, frame.current!.contentDocument?.body]
     if (!body || !ready) return
     body.innerHTML = html
+    wrapLoose(body)
     // A form or picture called "body" would hide the page's own from here. For an object the id does that too.
     body.querySelectorAll('[name]:is(form, img, iframe, embed, object), object[id]').forEach((el) => { el.removeAttribute('name'); if (el.localName === 'object') el.removeAttribute('id') })
     const least = deviceHeight(width)
@@ -37,8 +39,9 @@ export const WireFrame = memo(function WireFrame({ html, system, width, selected
     const doc = frame.current!.contentDocument
     if (!doc || !ready) return
     doc.documentElement.toggleAttribute('data-outline', outline)
+    doc.documentElement.toggleAttribute('data-bars', bars)
     doc.documentElement.style.setProperty('--z', String(zoom))
-  }, [outline, zoom, ready])
+  }, [outline, bars, zoom, ready])
   useLayoutEffect(() => {
     const r = selected ? frame.current!.contentDocument?.getElementById(selected)?.getBoundingClientRect() : undefined
     setBox(r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null)
@@ -55,6 +58,7 @@ export const WireFrame = memo(function WireFrame({ html, system, width, selected
 
 const BRIDGE = `
 const { parent } = window; // a script in the page can have a name like that too
+(${wrapLoose})(document.body)
 // Whether a person clicked. A script in the page can click too, on a timer for example.
 let byKey = false
 const byHand = (e) => e.isTrusted || byKey
@@ -62,11 +66,12 @@ addEventListener('click', (e) => { if (e.target.closest('a')) e.preventDefault()
 addEventListener('submit', (e) => e.preventDefault())
 // Where the page stops a press, for dragging, it wouldn't get the focus.
 addEventListener('pointerdown', (e) => { if (e.isTrusted) window.focus() }, true)
+addEventListener('message', (e) => { if (e.source === parent) document.documentElement.toggleAttribute('data-bars', e.data.bars === true) })
 addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.postMessage({ close: true }, '*'); if (e.key === 'Enter' && !e.target.closest('a, button, input, textarea, select')) { byKey = e.isTrusted; e.target.closest('[data-goto]')?.click(); byKey = false } })
 for (const el of document.body.querySelectorAll('[data-goto]:not(a, button)')) { el.tabIndex = 0; el.setAttribute('role', 'link') }`
 
 /** Keys of the app that also work after a click in the running page. Not undo: a script could press that by itself for as long as a click counts. */
-const KEYS = /^[vmhtg0+=-]$/i
+const KEYS = /^[vmhtgw0+=-]$/i
 
 /** On the canvas the page tells what it shows. The wheel moves the view there, unless something in the page can scroll. */
 const ON_CANVAS = `
@@ -103,6 +108,10 @@ addEventListener('keydown', (e) => {
 /** The prototype running for real, shut off from this app and from the internet. hear: gets everything else the page reports, and is only there on the canvas. */
 export function WirePlayer({ html, system, open, close, hear: more }: { html: string; system: System; open: (screen: string, byHand: boolean) => void; close: () => void; hear?: (frame: HTMLIFrameElement, message: Record<string, any>) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
+  const bars = use(inBars)
+  // Words or bars is not a reason to start the page again, so it only gets what is right when it starts.
+  const page = useMemo(() => wirePage(system, html, more ? BRIDGE + ON_CANVAS : BRIDGE, bars), [system, html])
+  useEffect(() => frame.current!.contentWindow!.postMessage({ bars }, '*'), [bars])
   useEffect(() => {
     const hear = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || !e.data) return
@@ -115,7 +124,7 @@ export function WirePlayer({ html, system, open, close, hear: more }: { html: st
     window.addEventListener('message', hear)
     return () => window.removeEventListener('message', hear)
   })
-  return <iframe ref={frame} className={more ? 'wire running' : 'wire'} title="Prototype" sandbox="allow-scripts" srcDoc={wirePage(system, html, more ? BRIDGE + ON_CANVAS : BRIDGE)} />
+  return <iframe ref={frame} className={more ? 'wire running' : 'wire'} title="Prototype" sandbox="allow-scripts" srcDoc={page} />
 }
 
 /** A click on a part that opens another page. A page that goes on by itself only does so while nothing on it is picked. */

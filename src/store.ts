@@ -91,6 +91,8 @@ export interface State {
   tool: Tool
   /** Shows the edges of every group and layer. */
   outline: boolean
+  /** The plan shows bars instead of words, unless this is on. */
+  words: boolean
   /** What was clicked open on each screen while trying it. */
   play: Record<string, Play>
   sel: Selection
@@ -123,7 +125,7 @@ const EMPTY: Project = {
   system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', stack: '', plan: null, folder: '',
 }
 const FRESH = {
-  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', feature: '', tab: 'prototype', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
+  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, words: false, play: {}, sel: null, target: '', feature: '', tab: 'prototype', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
   job: null, line: [], typed: '', opening: [], proposal: null, notice: null, save: 'loading', error: '',
 } satisfies Partial<State>
 
@@ -202,6 +204,9 @@ export const homeTool = (): Tool => (inPrototype(state) ? 'try' : 'select')
 
 /** Whether the canvas shows the running prototype. */
 export const inPrototype = (s: State) => s.step === 'plan' && s.tab === 'prototype'
+
+/** In the plan only the layout counts. In the design step a drawing has its words, because they stay. */
+export const inBars = (s: State) => s.step === 'plan' && !s.words
 
 /** Moves the prototype to a page. */
 export const move = (target: string, trail: string[], way: 'on' | 'back' = 'on') => set({ target, sel: null, notice: null, run: { trail, way, n: state.run.n + 1 } })
