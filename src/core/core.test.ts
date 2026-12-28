@@ -290,6 +290,9 @@ test('every component has an example that is a whole screen of its own', () => {
   for (const screens of [[], [SAMPLE]]) for (const c of S.components) for (const v of ['', ...c.variants.map((x) => x.name)]) for (const size of ['', ...(c.sizes ?? []).map((x) => x.name)]) {
     assert.deepEqual(check(exampleOf(c, screens, v, '', size), flat(S)).filter((i) => i.hard), [], `${c.name} ${v} ${size}`)
   }
+  const button = S.components.find((c) => c.name === 'button')!, found = SAMPLE.nodes.find((n) => n.use === 'button')!, icon = { ...found, id: 'search-icon', text: '', icon: 'search' }
+  assert.equal(exampleOf(button, [{ nodes: [icon] }, { nodes: [found] }])[0]!.text, found.text, 'words before an icon alone')
+  assert.equal(exampleOf(button, [{ nodes: [icon] }])[0]!.icon, 'search')
 })
 
 test('a rule changes the component, links loose layers, and shows up on its page', () => {

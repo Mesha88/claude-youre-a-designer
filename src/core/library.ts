@@ -141,10 +141,12 @@ export const flat = <S extends Has>(s: S): S => ({
 /** One real example with everything inside it, taken from the screens. Made up when no screen uses it yet. */
 export function exampleOf(c: Component, screens: { nodes: Node[] }[], variant = '', text = '', size = ''): Node[] {
   const use = useOf(c.name, variant, size)
-  for (const { nodes } of screens) {
-    const own = instances(nodes, c.name)
-    const first = own.find((n) => n.use === use) ?? own[0]
-    if (!first) continue
+  const all = screens.flatMap(({ nodes }) => instances(nodes, c.name).map((first) => ({ nodes, first })))
+  // One with words says more than an icon button.
+  const pick = (list: typeof all) => list.find((x) => x.first.text) ?? list[0]
+  const found = pick(all.filter((x) => x.first.use === use)) ?? pick(all)
+  if (found) {
+    const { nodes, first } = found
     const inside = subtree(nodes, first.id)
     return nodes.filter((n) => inside.has(n.id)).map((n) => (n === first
       ? { ...n, parent: '', use, does: '', when: '', text: text || n.text, style: without(n.style, 'place') }

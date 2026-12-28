@@ -1,6 +1,6 @@
 // A hand-written design that adapts to any system. Shown as a sample, never as AI output.
 import { contrast, lch } from './color.ts'
-import { fontOf, mainFont, type Job } from './fonts.ts'
+import { closestWeight, fontOf, mainFont, type Job } from './fonts.ts'
 import type { Component } from './library.ts'
 import type { Drawn, Step } from './tokens.ts'
 import { byJob, defaults, nearest, pickSize, type Kind, type Node, type Style } from './tree.ts'
@@ -28,7 +28,7 @@ export function sample(s: Drawn): { nodes: Node[]; components: Component[] } {
   const component = (name: string, kind: Kind, about: string, look: Record<string, string | undefined>, rest: Partial<Component> = {}): Component =>
     ({ name, kind, about, style: style(look), use: [], avoid: [], variants: [], parts: [], rules: [], ...rest })
   const components = [
-    component('button', 'button', 'Does something on this screen.', { bg: quietFill, fg: fg!.name, px: sp(16), py: sp(8), gap: sp(8), weight: bold, radius }, {
+    component('button', 'button', 'Does something on this screen.', { bg: quietFill, fg: fg!.name, px: sp(16), py: sp(8), gap: sp(8), weight: String(closestWeight(mainFont(s).weights, 500)), radius }, {
       use: ['An action next to the main one, such as Cancel.', 'With the main variant: the one thing this screen is for.'],
       avoid: [{ situation: 'It opens another page and changes nothing.', instead: 'A link' }],
       variants: [{ name: 'main', about: 'The one most important action. One per screen.', style: style({ bg: main.name, fg: onMain }) }],

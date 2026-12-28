@@ -1,21 +1,34 @@
 // The finished design as files the coding step works from.
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { Component, Look } from './core/library.ts'
+import type { Look } from './core/library.ts'
 import type { SpecFile } from './core/protocol.ts'
 import { directionText, tokensCss } from './core/taste.ts'
-import { drawn, rem } from './core/tokens.ts'
-import { styleList } from './core/tree.ts'
+import { drawn, rem, type Drawn } from './core/tokens.ts'
+import { byJob, styleList } from './core/tree.ts'
 import { wirePage } from './core/wire.ts'
 import type { Project } from './store.ts'
 import { Tree } from './ui/Tree.tsx'
 
 const fileName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'screen'
 
+/** How every control looks in its states. The design files only show the first one. */
+function statesText(s: Drawn) {
+  const color = (job: string, words: string) => { const name = byJob(s, job)?.name; return name ? `--color-${name}` : words }
+  return `\n## States\n\n${[
+    'Hover and pressed: a color with a -hover or -pressed version turns into it. A button without a fill gets --color-FILL on hover, except when its variant is called link.'.replace('--color-FILL', color('bg-neutral', 'a light fill')),
+    `Disabled: the text turns ${color('text-disabled', 'faint')} and a fill turns ${color('bg-disabled', 'faint')}. No hover.`,
+    'Loading, for buttons: keeps its width, a turning circle takes the place of the icon and the text, and aria-busy is set.',
+    `Focus: a 2px ring in ${color('border-brand', 'the brand color')}, 2px away, in any state, for keyboard users only.`,
+    'Fingers get at least 44px in height, however small a control looks. A button with only an icon says its label out loud.',
+  ].map((x) => `- ${x}`).join('\n')}\n`
+}
+
 /** The component pages as text. */
-export function componentsText(list: Component[]) {
+export function componentsText(s: Drawn) {
+  const list = s.components
   const looks = (title: string, items: Look[]) => (items.length ? `\n${title}:\n${items.map((l) => `- ${l.name}: ${l.about} ${styleList(l.style).join(', ')}`).join('\n')}\n` : '')
   const lines = (title: string, items: string[]) => (items.length ? `\n${title}:\n${items.map((t) => `- ${t}`).join('\n')}\n` : '')
-  return `# Components\n\nTokens are written as property:token. bg, fg and border are colors, px and py are padding.\n${list.map((c) =>
+  return `# Components\n\nTokens are written as property:token. bg, fg and border are colors, px and py are padding.\n${statesText(s)}${list.map((c) =>
     `\n## ${c.name}\n\n${c.about}\n\nLook (${c.kind}): ${styleList(c.style).join(', ') || 'none'}\n${looks('Variants', c.variants)}${looks('Sizes, each for every variant', c.sizes ?? [])}${looks('Parts', c.parts)}${
       lines('Rules', c.rules.map((r) => r.text))}${lines('When to use', c.use)}${lines('When not to use', c.avoid.map((a) => `${a.situation} Use instead: ${a.instead}`))}`).join('')}`
 }
@@ -43,7 +56,7 @@ export function makeSpec(p: Project): SpecFile[] {
   }
   return [
     { path: 'design/tokens.css', text: tokensCss(p.system) },
-    ...(p.system.components.length ? [{ path: 'design/components.md', text: componentsText(p.system.components) }] : []),
+    ...(p.system.components.length ? [{ path: 'design/components.md', text: componentsText(system) }] : []),
     ...(p.brief ? [{ path: 'design/brief.md', text: p.brief }] : []),
     ...(p.direction ? [{ path: 'design/taste.md', text: directionText(p.direction) }] : []),
     ...styled.map((s) => ({
