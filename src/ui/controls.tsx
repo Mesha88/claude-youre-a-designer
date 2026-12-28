@@ -1,4 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { Minus, Plus } from 'lucide-react'
 import { rem } from '../core/tokens.ts'
 
 /** A text box that commits on Enter or when you leave it, and goes back if the value is refused. */
@@ -37,6 +38,15 @@ export function NumberField({ value, commit, label, min = 0, max = 9999, whole =
     />
   )
 }
+
+/** A small number box with a minus and a plus next to it. */
+export const Stepper = ({ value, commit, label, min, max }: { value: number; commit: (v: number) => void; label: string; min: number; max: number }) => (
+  <div className="count" role="group" aria-label={label}>
+    <button className="icon" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= min} onClick={() => commit(value - 1)}><Minus /></button>
+    <NumberField label={label} value={value} min={min} max={max} commit={commit} />
+    <button className="icon" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => commit(value + 1)}><Plus /></button>
+  </div>
+)
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="row"><span className="row-label">{label}</span>{children}</div>

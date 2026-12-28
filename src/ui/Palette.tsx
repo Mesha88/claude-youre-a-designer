@@ -6,9 +6,9 @@ import { HARMONIES, addMissing, goodFor, ideas, inOrder, newScale, recommend, sh
 import { suggest, swatches, withPalette } from '../core/roles.ts'
 import { withBrand } from '../core/taste.ts'
 import type { System } from '../core/tokens.ts'
-import { edit, get, say } from '../store.ts'
+import { edit, get } from '../store.ts'
 import { Field, NumberField, Row } from './controls.tsx'
-import { AddButton, LimitRow, RemoveButton, ShadesSection, freeName, rename } from './parts.tsx'
+import { RemoveButton, ShadesSection, freeName, rename } from './parts.tsx'
 
 /** The strongest color screens can show, which sits on the rim. */
 const RIM = 0.3
@@ -23,9 +23,7 @@ const setKey = (scale: Scale, key: string, tag = '') => {
   change({ palette: scale.part === 'brand' ? withBrand(palette, key) : palette.map((s) => (s.name === scale.name ? { ...s, key, auto: false } : s)) }, tag)
 }
 const addFamily = (scale: Scale) => {
-  const { palette, limits } = get().project.system
-  if (palette.length >= limits.palette) return say(`All ${limits.palette} color families are used. Raise the maximum to add more.`, true)
-  change({ palette: [...palette, scale] })
+  change({ palette: [...get().project.system.palette, scale] })
 }
 const taken = () => get().project.system.palette.map((s) => s.name)
 
@@ -211,19 +209,16 @@ export function PaletteEditor({ system }: { system: System }) {
             ) : s.auto && <p className="hint">Follows your brand color</p>}
           </div>
         ))}
-        <AddButton group="palette" system={system} onClick={() => addFamily({ ...newScale('accent', ideas(system, 'opposite')[0]?.key ?? '#8a8f98', taken()), auto: false })}>Add a color</AddButton>
-        <LimitRow group="palette" system={system} />
+        <button className="wide" onClick={() => addFamily({ ...newScale('accent', ideas(system, 'opposite')[0]?.key ?? '#8a8f98', taken()), auto: false })}><Plus /> Add a color</button>
       </section>
       <section>
         <h2>Paste colors</h2>
         <textarea rows={2} value={paste} placeholder="#0f172a, #38bdf8" aria-label="Paste hex codes" onChange={(e) => setPaste(e.target.value)} />
         <button className="wide" disabled={!found.length} onClick={() => {
-          const room = system.limits.palette - system.palette.length
           const list = [...system.palette]
-          for (const key of found.slice(0, room)) list.push({ name: freeName(list, 'color-'), part: 'accent', key, auto: false })
+          for (const key of found) list.push({ name: freeName(list, 'color-'), part: 'accent', key, auto: false })
           change({ palette: list })
           setPaste('')
-          if (found.length > room) say(`${found.length - room} not added. The maximum is ${system.limits.palette}.`, true)
         }}>
           {found.length ? `Add ${found.length} color${found.length > 1 ? 's' : ''}` : 'Add colors'}
         </button>

@@ -7,7 +7,7 @@ import { FIXED, STATES, swatches, withShades } from '../core/roles.ts'
 import { GROUP_LABEL, type Group, type Limited, type System } from '../core/tokens.ts'
 import { componentsWith, renameEverywhere, usesOf } from '../core/tree.ts'
 import { edit, editSystem, get, recheck, use } from '../store.ts'
-import { NumberField, Row } from './controls.tsx'
+import { NumberField, Row, Stepper } from './controls.tsx'
 
 const RESERVED = ['hug', 'fill', 'page', 'white', 'black']
 const count = (n: number, what: string) => (n ? `${n} ${what}${n > 1 ? 's' : ''}` : '')
@@ -53,11 +53,10 @@ export const LimitRow = ({ group, system }: { group: Limited; system: System }) 
 /** How many shades every color gets. */
 export const ShadesSection = ({ system }: { system: System }) => (
   <section>
-    <h2>Shades per color</h2>
-    <div className="toggles" role="group" aria-label="Shades per color">
-      {COUNTS.map((n) => <button key={n} aria-pressed={system.tones.length === n} onClick={() => edit((p) => ({ ...p, system: withShades(p.system, n) }))}>{n}</button>)}
+    <div className="row">
+      <h2>Shades per color</h2>
+      <Stepper label="Shades per color" value={system.tones.length} min={COUNTS[0]!} max={COUNTS.at(-1)!} commit={(n) => edit((p) => ({ ...p, system: withShades(p.system, n) }))} />
     </div>
-    <p className="hint">Fewer are easier to keep consistent. Large design systems use about 10.</p>
   </section>
 )
 
@@ -77,12 +76,7 @@ export function ShadePicker({ label, system, value, auto, commit }: { label: str
 
 export function AddButton({ group, system, children, onClick }: { group: Limited; system: System; children: string; onClick: () => void }) {
   const full = system[group].length >= system.limits[group]
-  return (
-    <>
-      <button className="wide" disabled={full} onClick={onClick}><Plus /> {children}</button>
-      {full && <p className="hint">All {system.limits[group]} used. Raise the maximum to add more.</p>}
-    </>
-  )
+  return <button className="wide" disabled={full} title={full ? 'Raise the maximum to add more' : undefined} onClick={onClick}><Plus /> {children}</button>
 }
 
 export function RemoveButton({ group, name }: { group: Group; name: string }) {

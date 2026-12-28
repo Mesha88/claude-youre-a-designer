@@ -30,8 +30,8 @@ export interface Drawn extends System { colors: Color[] }
 
 export type ScaleGroup = 'space' | 'radius' | 'size'
 export type Group = ScaleGroup | 'type' | 'palette' | 'roles'
-/** What has a maximum. Semantic colors have a number for each category instead. */
-export type Limited = Exclude<Group, 'roles'>
+/** What has a maximum. Colors have a number of shades instead. */
+export type Limited = Exclude<Group, 'roles' | 'palette'>
 export type Stage = 'wire' | 'styled'
 
 export const rem = (px: number) => `${+(px / 16).toFixed(4)}rem`
@@ -46,7 +46,7 @@ export const DEFAULT_SYSTEM: System = {
   locked: false,
   fonts: [{ for: 'body', family: 'Inter', weights: [400, 500, 600], max: 7, made: { by: 'hand', scale: 'balanced', body: 16 } }],
   grid: 4,
-  limits: { type: 7, space: 8, radius: 4, size: 8, palette: 8 },
+  limits: { type: 7, space: 8, radius: 4, size: 8 },
   type: typeScale('balanced', 16, 7),
   space: [4, 8, 12, 16, 24, 32, 48, 64].map((px, i) => ({ name: `s${i + 1}`, px })),
   radius: [{ name: 'sm', px: 4 }, { name: 'md', px: 8 }, { name: 'lg', px: 16 }, { name: 'full', px: 999 }],
@@ -125,7 +125,7 @@ export function lockBlockers(s: System): string[] {
   if (isPerFont(s)) {
     for (const f of s.fonts) if (sizesOf(s, f.for).length > f.max) out.push(`${JOB[f.for].label}: ${sizesOf(s, f.for).length} sizes used, limit is ${f.max}.`)
   } else if (s.type.length > typeLimit(s)) out.push(`Font sizes: ${s.type.length} used, limit is ${typeLimit(s)}.`)
-  for (const g of ['palette', 'space', 'radius', 'size'] as const) {
+  for (const g of ['space', 'radius', 'size'] as const) {
     if (s[g].length > s.limits[g]) out.push(`${GROUP_LABEL[g]}: ${s[g].length} used, limit is ${s.limits[g]}.`)
   }
   return out

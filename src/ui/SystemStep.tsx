@@ -39,7 +39,7 @@ export function SystemStep() {
           return (
             <button key={g} className="nav" aria-current={section === g} onClick={() => open(g)}>
               <span>{GROUP_LABEL[g]}</span>
-              <span className="nav-count">{g === 'roles' ? byCategory(system, system.roles).flatMap(([, list]) => list).length : `${system[g].length} of ${g === 'type' ? typeLimit(system) : system.limits[g]}`}</span>
+              <span className="nav-count">{g === 'roles' ? byCategory(system, system.roles).flatMap(([, list]) => list).length : g === 'palette' ? system.palette.length : `${system[g].length} of ${g === 'type' ? typeLimit(system) : system.limits[g]}`}</span>
               {count ? <TriangleAlert className="warn" aria-label={`${count} to look at`} /> : <Check className="good" aria-label="Consistent" />}
             </button>
           )

@@ -9,8 +9,7 @@ import { drawn, rem, type System } from './tokens.ts'
 /** Sets colors, fonts, type scale and corners from a direction. Limits and everything else stay. */
 export function applyDirection(s: System, d: Direction): System {
   const kept = s.palette.filter((x) => x.part !== 'accent')
-  const accents = d.accents.slice(0, Math.max(0, s.limits.palette - kept.length))
-    .map((key, i): Scale => ({ name: i ? `accent-${i + 1}` : 'accent', part: 'accent', key, auto: false }))
+  const accents = d.accents.map((key, i): Scale => ({ name: i ? `accent-${i + 1}` : 'accent', part: 'accent', key, auto: false }))
   // An accent that a semantic color points at can't go, so it stays beside the new ones.
   const needed = s.palette.filter((x) => x.part === 'accent' && !accents.some((a) => a.name === x.name)
     && s.roles.some((r) => [r.ref, r.hover, r.pressed].some((ref) => ref.startsWith(`${x.name}-`))))
