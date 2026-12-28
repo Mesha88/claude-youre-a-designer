@@ -90,3 +90,7 @@ npm run typecheck
 | `server` | Talks to Claude, takes pictures of sites, saves files |
 
 It's built with React, TypeScript and Vite.
+
+## License
+
+[MIT](LICENSE): use, change and sell the code as you like, as long as you keep the license text with it.
