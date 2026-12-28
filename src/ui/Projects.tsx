@@ -27,7 +27,7 @@ export function Projects() {
       {cards.length ? <ul>{cards.map((c) => <Card key={c.id} card={c} />)}</ul> : (
         <div className="empty">
           <h2>No projects yet</h2>
-          <p>A project goes from a moodboard to a design system, a plan, a design and working code.</p>
+          <p>A project goes from a moodboard to a design system, a plan, a design and a document to build it from.</p>
           <button className="primary" onClick={() => void createProject()}><Plus /> Start the first one</button>
         </div>
       )}

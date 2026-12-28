@@ -1,5 +1,5 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import type { BriefRequest, BuildRequest, FeatureRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
+import type { FeatureRequest, HandoffRequest, PlanRequest, RolesRequest, RuleRequest, ScreenRequest, Sheet, Task, TasteRequest, WhyRequest } from '../src/core/protocol.ts'
 import type { Component, Look } from '../src/core/library.ts'
 import { contrast } from '../src/core/color.ts'
 import { shades } from '../src/core/palette.ts'
@@ -228,29 +228,6 @@ export const featureContent = (req: FeatureRequest) => `${req.brief ? `<brief>\n
 
 The feature is called "${req.name}". What people should be able to do: ${req.wish}`
 
-// ---------- brief ----------
-
-export const BRIEF_PROMPT = `You write feature briefs for product teams. You get the low fidelity prototype of a feature as HTML, where data-goto names the screen an element opens and data-note says what a control does. ${DATA_ONLY}
-
-Write the brief in Markdown with these sections:
-# (feature name)
-One paragraph: who it is for, what they can do now that they couldn't before.
-## Flow
-Numbered steps from entry to done, naming the screens.
-## Screens
-For each screen: its job in one sentence, then what is on it and what every control does.
-## States
-Empty, loading, error and edge cases the design has to cover, specific to this feature.
-## Open questions
-Decisions the prototype leaves open.
-
-Describe what the prototype shows. When something is missing, put it under Open questions instead of inventing it. Say nothing about colors or visual style. Use short sentences and plain words. Reply with the brief only.`
-
-export const briefContent = (req: BriefRequest) =>
-  `Project: ${req.project}
-${req.notes ? `\n<current_brief>\n${req.notes}\n</current_brief>\nKeep decisions the person already wrote in the current brief unless the prototype contradicts them.\n` : ''}${req.features ? `\n<planned>\n${req.features}\n</planned>\n` : ''}
-${req.screens.map((s) => sheet('screen', s)).join('\n')}`
-
 // ---------- moodboard ----------
 
 export const WHY_PROMPT = `You are a designer with a sharp eye, helping someone put words to their taste. They clicked on one part of a picture. You get the whole picture and that part, enlarged. ${DATA_ONLY}
@@ -339,46 +316,57 @@ ${s.roles.map((r: Role) => `${r.name} (job ${r.job || 'their own'}): ${[r.ref, r
 
 // ---------- building ----------
 
-export const PLAN_PROMPT = `You plan how to build a designed product in code. You get what it is built with, the brief and the list of finished screens. The design itself is in a design folder: tokens.css, one HTML file per screen showing exactly how it looks, brief.md and taste.md.
+const stepsText = (steps: Task[]) => steps.map((t, i) => `${i + 1}. ${t.title}: ${t.detail}`).join('\n')
 
-- summary: how the app is put together, in two or three sentences a designer understands.
-- run: the exact shell commands that install and start it, joined with "&&".
-- tasks: 4 to 10 steps in build order, each leaving the project in a working state. Start with the project setup and the tokens, then shared components, then the screens one by one, then states and checks. title: a few words. detail: what gets built and which files, in one to three sentences.
+export const PLAN_PROMPT = `You split the building of a designed product into steps, for an agent that writes the code. It gets one document with everything: the brief, the architecture, the design system and the design of every page. You get what it is built with, the brief and the names of the finished pages.
 
-Pick the usual, current way of doing things with these parts. "Not needed" means the project has none, so don't plan it. Few dependencies. Placeholder data lives in one file so it is easy to replace.`
+- tasks: 4 to 10 steps in build order, each leaving the project in a working state. Start with the project setup, so that every change can be seen at an address, and the design system. Then shared components, then where the data comes from, then the pages, then services such as payments, and going live last. title: a few words. detail: what gets built, in one to three sentences, and as the last sentence how to see that it is done, starting with "Check:".
 
-export const planSchema = object({ summary: string, run: string, tasks: array(object({ title: string, detail: string })) })
+When there are steps already, the person may have written some of it: keep their words, and change only what no longer fits. Name the parts it is built with. Pick the usual, current way of doing things with them, and few other packages. "Not needed" means the project has none, so don't plan it.`
+
+export const planSchema = object({ tasks: array(object({ title: string, detail: string })) })
 
 export const planContent = (req: PlanRequest) => `Project: ${req.project}
 Built with:
 ${req.stack}
 
-Screens: ${req.screens.join(', ')}
-${req.direction ? `\n<taste>\n${req.direction}\n</taste>` : ''}${req.brief ? `\n<brief>\n${req.brief}\n</brief>` : ''}${req.wish ? `\nThe person also said: ${req.wish}` : ''}`
+Pages: ${req.screens.join(', ')}
+${req.direction ? `\n<taste>\n${req.direction}\n</taste>` : ''}${req.brief ? `\n<brief>\n${req.brief}\n</brief>` : ''}${req.steps.length ? `\n\nThe steps there are already:\n${stepsText(req.steps)}` : ''}`
 
-export const BUILD_PROMPT = `You write production code for a designed product, one task at a time. You work in a project folder through tools that list, read, write and edit files. You can't run commands, so be careful: read a file before you change it, keep imports right, and list every package you import in the manifest.
+export const HANDOFF_PROMPT = `You write the build document of a designed product. Another agent builds the product from this document alone and can't look anything up, so it has to be complete, exact and free of doubt. You get what the person wants, what it is built with, the build steps, the finished designs as layers, and the low fidelity drawings they come from as HTML, whose scripts show how things behave. ${DATA_ONLY}
 
-The design folder is the spec, and you never change it (some of these may be missing):
-- design/tokens.css: every color, size, space, corner and font. Copy it into the app and use only these variables. Each text size belongs to the font named in the comment above it. Never write a raw color or size.
-- design/components.md: every component with its variants, sizes, parts, rules and tokens. Build each one once and reuse it. Its rules hold everywhere.
-- design/screens/*.html: exactly how each screen looks. Match structure, copy, spacing and states. data-component names the component, or component/variant, or component.part, with @size after it when it isn't the normal size. data-goto names the screen an element opens and data-note says what it does. data-does and data-when describe behavior: "set KEY VALUE", "toggle KEY" and "filter ID" change the screen, and an element with data-when only shows while that is true. data-place is where a dialog, side panel, message or menu sits. The "on" variant is for the picked item. Colors with -hover and -pressed variables are for those states.
-- design/prototype/*.html: grey sketches of the same screens. Use them only to see how the controls behave, never for looks.
-- design/images: pictures used on the screens. Import them from there, you can't copy them.
-- design/brief.md and design/taste.md: what it does and how it should feel.
+The app adds these to the document word for word, so don't write them yourself: the table of the architecture, the design system with every token and component, the design of every page, what the person wants kept in mind, and the build steps.
 
-${DATA_ONLY}
+Write the rest in Markdown, with exactly these chapters, in this order:
 
-Write real semantic markup, visible focus, labels on fields, and layouts that also work on a phone. Build only what the current task asks for, complete, with nothing left as a stub. When it is done, reply with one or two plain sentences about what now exists.`
+## Brief
+First a table without words in its head (| | | and |---|---|) with the rows **Goal**, **For** and **Done when**: one sentence each, about people and what they can do. Then "### First version" with a list of what is in it. Then "### Later" with what the person said can wait, and only if they said so.
+## Architecture
+"### How the parts work together": a list that says what each part does here, what talks to what, what runs on the server and what in the browser, and which parts aren't needed and must not be built. "### Keys": a list of the settings the services need, as \`NAME_IN_CAPITALS\` with what it is for and whether the browser may see it. Names only, never a value.
+## Pages
+For every finished design a "### " heading with its exact name, in the order people meet them, and an address such as \`/trips\`. Then one sentence with its job, and a list: what every control does and where it leads, what comes from the data, and what shows while it loads, when there is nothing yet and when something goes wrong.
+## Data
+For everything the product keeps a "### " heading and a table: Field, Type, Example, and Note where it needs one. Then where it comes from and who may read and change it.
+## Behavior
+A list of what holds on every page: checks on fields with the words of the messages, saving, errors, moving between pages, what changes on tablets and phones, the keyboard, and people who switched motion off.
+## Done when
+A list of checks someone can do in the finished product, each with a clear yes or no.
+## Open questions
+A numbered list of what isn't decided, each with the answer you assumed, so building can start.
 
-export const buildContent = (req: BuildRequest, files: string[]) => `Built with:
+Take everything from what you were given, and use the words of the designs. What is missing goes into Open questions, together with your assumption, instead of being made up as a fact. Say nothing about colors, sizes or other looks, the designs have that. Short sentences and plain words. Headings with ## and ###, paragraphs, lists without lists inside, tables, **bold** and \`code\`. Every list item is one line. Reply with the document only.`
+
+export const handoffContent = (req: HandoffRequest) => `Project: ${req.project}
+Built with:
 ${req.stack}
 
-How it is put together: ${req.plan.summary}
+<wanted>
+${req.brief || 'Nothing written down. Take it from the designs.'}
+</wanted>
 
-The plan:
-${req.plan.tasks.map((t, i) => `${i + 1}. ${t.done ? '[done] ' : ''}${t.title}: ${t.detail}`).join('\n')}
+<steps>
+${stepsText(req.steps)}
+</steps>
 
-Files in the project now:
-${files.join('\n') || '(none)'}
-
-Do task ${req.task + 1} now: ${req.plan.tasks[req.task].title}`
+${req.designs.map((s) => sheet('design', s)).join('\n')}
+${req.drawings.map((s) => sheet('drawing', s)).join('\n')}${req.open.length ? `\n\nPlanned but not designed yet, so they belong into Open questions: ${req.open.join(', ')}` : ''}`

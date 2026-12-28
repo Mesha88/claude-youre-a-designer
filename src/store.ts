@@ -47,13 +47,15 @@ export interface Project {
   taste: (Taste & { of: string; said: string[] }) | null
   /** The one the person approved. */
   direction: Direction | null
-  system: System; screens: Screen[]; features: Feature[]; chat: Said[]; brief: string
+  system: System; screens: Screen[]; features: Feature[]; chat: Said[]
+  /** What whoever builds it has to keep in mind. */
+  notes: string[]
   parts: Parts; plan: Plan | null
-  /** Name of the folder the code goes into, set when building starts. */
-  folder: string
+  /** What the AI wrote for the document. of: what it was written from. */
+  handoff: { text: string; of: string } | null
 }
 
-export type StepId = 'mood' | 'system' | 'plan' | 'brief' | 'design' | 'build'
+export type StepId = 'mood' | 'system' | 'plan' | 'design' | 'build'
 /** try: clicks go into the design, so tabs, dialogs and hover work right on the canvas. */
 export type Tool = 'select' | 'mark' | 'try' | 'pan'
 export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string } | { type: 'node'; screen: string; id: string } | null
@@ -62,7 +64,7 @@ export type Selection = { type: 'screen' | 'ref' | 'mark' | 'site'; id: string }
 export interface Ask { text: string; step: StepId; target: string | null; /** Its chat, if that isn't the page's own. */ feature: string; /** The one part it is about. */ part: string; /** How wide a new page gets. */ width: number }
 
 export interface Job {
-  kind: 'screen' | 'feature' | 'rule' | 'brief' | 'why' | 'taste' | 'roles' | 'plan' | 'build'
+  kind: 'screen' | 'feature' | 'rule' | 'why' | 'taste' | 'roles' | 'plan' | 'handoff'
   /** What is being changed, if anything: a screen, or the highlight a question is about. */
   target: string
   label: string
@@ -101,8 +103,8 @@ export interface State {
   target: string
   /** The feature that is open in the plan. '' while a single page is open. */
   feature: string
-  /** How the plan shows its pages: one that runs, a feature with its links, or everything with its specs. */
-  tab: 'prototype' | 'flow' | 'blueprint'
+  /** What a step shows. The plan: a page that runs, a feature with its links, or everything with its specs. The build step: the parts, or the document. */
+  tab: 'prototype' | 'flow' | 'blueprint' | 'parts' | 'document'
   /** The prototype in the plan as it is being clicked through. trail: the pages before this one. n: counts every move, so a page always opens fresh. */
   run: { trail: string[]; way: 'on' | 'back'; n: number }
   /** References left out of the next request. */
@@ -123,7 +125,7 @@ export interface State {
 
 const EMPTY: Project = {
   name: 'Untitled project', idea: '', sites: [], refs: [], marks: [], taste: null, direction: null,
-  system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], brief: '', parts: START, plan: null, folder: '',
+  system: DEFAULT_SYSTEM, screens: [], features: [], chat: [], notes: [], parts: START, plan: null, handoff: null,
 }
 const FRESH = {
   project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, words: false, play: {}, sel: null, target: '', feature: '', tab: 'prototype', run: { trail: [], way: 'on', n: 0 }, off: [], view: { x: 80, y: 96, z: 0.5 },
@@ -260,7 +262,7 @@ export function go(step: StepId) {
   const wires = screens.filter((s) => s.stage === 'wire')
   const page = step !== 'design' ? (at?.stage === 'styled' ? wires.find((s) => s.id === at.from) : at) ?? (step === 'plan' ? wires[0] : undefined)
     : designOf(at?.id) ?? at ?? wires.find((s) => !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
-  set({ step, feature: '', tab: 'prototype' })
+  set({ step, feature: '', tab: step === 'build' ? 'parts' : 'prototype' })
   move(page?.id ?? '', [])
   set({ tool: homeTool() })
   scheduleSave()
@@ -321,18 +323,18 @@ export async function route() {
       if (state.id === id) set({ cards })
       return
     }
-    const saved = await call<(Project & { step: StepId; stack?: string }) | null>(`/api/projects/${id}`)
+    const saved = await call<(Project & { step: StepId; stack?: string; brief?: string }) | null>(`/api/projects/${id}`)
     if (state.id !== id) return
     if (!saved) throw new Error('There is no project at this address.')
-    const { step, stack, ...project } = upgrade(saved)
+    const { step, stack, brief, ...project } = upgrade(saved)
     set({
       project: {
-        ...EMPTY, ...project, parts: project.parts ?? startWith(stack), direction: project.direction && withScale(project.direction),
+        ...EMPTY, ...project, parts: project.parts ?? startWith(stack), notes: project.notes ?? (brief ? [brief] : []), direction: project.direction && withScale(project.direction),
         taste: project.taste ? { ...project.taste, directions: project.taste.directions.map(withScale) } : null,
       }, save: 'saved',
     })
-    // The plan was called prototype before.
-    go((step as string) === 'prototype' ? 'plan' : step)
+    // The plan was called prototype before, and the brief was a step of its own.
+    go(['prototype', 'brief'].includes(step) ? 'plan' : step)
   } catch (e) {
     if (state.id === id) set({ error: e instanceof Error ? e.message : String(e) })
   }
@@ -362,8 +364,7 @@ const add = async (project: object) => {
 export const createProject = () => orSay(async () => openProject(await add({ ...EMPTY, step: 'mood' })))
 export const copyProject = (id: string) => orSay(async () => {
   const p = await call<Project>(`/api/projects/${id}`)
-  // The copy starts its own code folder.
-  await add({ ...p, name: `${p.name} copy`, folder: '' })
+  await add({ ...p, name: `${p.name} copy` })
   await refresh()
 })
 export const renameProject = (id: string, name: string) => orSay(async () => {

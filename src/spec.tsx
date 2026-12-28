@@ -1,15 +1,13 @@
-// The finished design as files the coding step works from.
+// Everything about a project in words and markup, for the AI and for whoever builds it.
 import { renderToStaticMarkup } from 'react-dom/server'
+import { byOf, LABELS, type PartId } from './core/architecture.ts'
+import { compose, PICTURE } from './core/handoff.ts'
 import type { Look } from './core/library.ts'
-import type { SpecFile } from './core/protocol.ts'
 import { directionText, tokensCss } from './core/taste.ts'
-import { drawn, rem, type Drawn } from './core/tokens.ts'
+import { drawn, type Drawn } from './core/tokens.ts'
 import { byJob, styleList } from './core/tree.ts'
-import { wirePage } from './core/wire.ts'
-import type { Project } from './store.ts'
+import type { Project, Screen } from './store.ts'
 import { Tree } from './ui/Tree.tsx'
-
-const fileName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'screen'
 
 /** How every control looks in its states. The design files only show the first one. */
 function statesText(s: Drawn) {
@@ -33,38 +31,39 @@ export function componentsText(s: Drawn) {
       lines('Rules', c.rules.map((r) => r.text))}${lines('When to use', c.use)}${lines('When not to use', c.avoid.map((a) => `${a.situation} Use instead: ${a.instead}`))}`).join('')}`
 }
 
-/** What gets made, in words: the brief, and every feature with its pages. */
+/** What gets made, in words: the idea, what to keep in mind, and every feature with its pages. */
 export const briefOf = (p: Project) => [
-  p.brief || p.idea,
+  p.idea, ...p.notes,
   ...p.features.filter((f) => f.pages.length || f.note).map((f) => {
     const pages = f.pages.flatMap((id) => p.screens.find((s) => s.id === id)?.name ?? [])
     return [`${f.name}${pages.length ? `: ${pages.join(', then ')}` : ''}.`, f.note].filter(Boolean).join(' ')
   }),
 ].filter(Boolean).join('\n')
 
-export function makeSpec(p: Project): SpecFile[] {
-  const system = drawn(p.system)
-  const styled = p.screens.filter((s) => s.stage === 'styled')
-  const used = p.refs.filter((r) => styled.some((s) => s.nodes.some((n) => n.image === r.id)))
-  const pictures = p.refs.map((r) => ({ ...r, src: `../images/${r.id}.jpg` }))
-  const seen = new Set<string>()
-  const free = (folder: string, name: string) => {
-    let file = `design/${folder}/${fileName(name)}.html`
-    for (let i = 2; seen.has(file); i++) file = `design/${folder}/${fileName(name)}-${i}.html`
-    seen.add(file)
-    return file
-  }
-  return [
-    { path: 'design/tokens.css', text: tokensCss(p.system) },
-    ...(p.system.components.length ? [{ path: 'design/components.md', text: componentsText(system) }] : []),
-    ...(p.brief ? [{ path: 'design/brief.md', text: p.brief }] : []),
-    ...(p.direction ? [{ path: 'design/taste.md', text: directionText(p.direction) }] : []),
-    ...styled.map((s) => ({
-      path: free('screens', s.name),
-      text: `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${s.name.replace(/[<&]/g, '')}</title><link rel="stylesheet" href="../tokens.css"><style>body { margin: 0; } *, ::before, ::after { box-sizing: border-box; }</style></head>\n<body style="width: ${rem(s.width)}; margin-inline: auto">\n${
-        renderToStaticMarkup(<Tree nodes={s.nodes} system={system} refs={pictures} spec />)}\n</body>\n</html>\n`,
-    })),
-    ...p.screens.filter((s) => s.stage === 'wire').map((s) => ({ path: free('prototype', s.name), text: wirePage(p.system, s.html) })),
-    ...used.map((r) => ({ path: `design/images/${r.id}.jpg`, text: r.src.slice(r.src.indexOf(',') + 1), binary: true })),
-  ]
+const designs = (p: Project) => p.screens.filter((s) => s.stage === 'styled')
+
+/** The whole document. written: what the AI wrote. The designs and tokens in it are always the current ones. */
+export const documentOf = (p: Project, written: string, done = true) => compose({
+  title: p.name, idea: p.idea, notes: p.notes, pages: designs(p), steps: p.plan?.tasks ?? [], files: picturesOf(p).map((f) => f.name),
+  parts: (Object.keys(LABELS) as PartId[]).map((id) => [LABELS[id], byOf(p.parts, id)]),
+  system: [
+    p.direction && `### Direction\n\n${directionText(p.direction)}`,
+    `### Tokens\n\n\`\`\`css\n${tokensCss(p.system)}\`\`\``,
+    componentsText(drawn(p.system)).replace(/^#/gm, '###'),
+  ].filter(Boolean).join('\n\n'),
+}, written, done)
+
+/** The pictures the designs use. They go along as files, named like in the document. */
+export const picturesOf = (p: Project) => p.refs.filter((r) => designs(p).some((s) => s.nodes.some((n) => n.image === r.id))).map((r) => ({ name: `${r.id}.jpg`, src: r.src }))
+
+/** An agent can't see the pictures of the pages, so it gets the markup of each design. */
+export function forAgent(p: Project, text: string): string {
+  const system = drawn(p.system), refs = p.refs.map((r) => ({ ...r, src: `${r.id}.jpg` }))
+  const markup = (s: Screen) => renderToStaticMarkup(<Tree nodes={s.nodes} system={system} refs={refs} spec />)
+    // The shapes of an icon say less than its name, and take up most of the page.
+    .replace(/<svg[^>]*class="lucide lucide-([a-z0-9-]+)[^"]*"[^>]*>.*?<\/svg>/g, '<svg data-icon="$1"></svg>').replaceAll('><div', '>\n<div')
+  return text.split('\n').map((line) => {
+    const id = line.match(PICTURE)?.[1], page = id && designs(p).find((s) => s.id === id)
+    return page ? `The design, ${page.width}px wide:\n\n\`\`\`html\n${markup(page)}\n\`\`\`` : line
+  }).join('\n')
 }

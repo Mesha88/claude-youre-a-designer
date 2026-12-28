@@ -5,6 +5,6 @@ import { api } from './server/api.ts'
 export default defineConfig({
   plugins: [react(), api()],
   server: { port: 5180, strictPort: true, watch: { ignored: ['**/data/**', '**/builds/**'] } },
-  // Apps the build step writes are not part of this one.
+  // The scan for packages would otherwise also find pages in other folders, such as apps an older version wrote.
   optimizeDeps: { entries: ['index.html'] },
 })

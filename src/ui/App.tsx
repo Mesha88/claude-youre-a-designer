@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { LayoutGrid, Play, Redo2, Undo2 } from 'lucide-react'
 import { checkStatus, edit, go, openProject, redo, route, undo, use, type StepId } from '../store.ts'
-import { BriefStep } from './BriefStep.tsx'
 import { BuildStep } from './Build.tsx'
 import { Canvas, useHistoryKeys } from './Canvas.tsx'
 import { Dock, Notice, Toolbar } from './Composer.tsx'
@@ -15,7 +14,7 @@ import { Inspector, LayersPanel } from './Side.tsx'
 import { useFonts } from './Fonts.tsx'
 import { SystemStep } from './SystemStep.tsx'
 
-const STEPS: [StepId, string][] = [['mood', 'Moodboard'], ['system', 'Design system'], ['plan', 'Plan'], ['brief', 'Brief'], ['design', 'Design'], ['build', 'Build']]
+const STEPS: [StepId, string][] = [['mood', 'Moodboard'], ['system', 'Design system'], ['plan', 'Plan'], ['design', 'Design'], ['build', 'Build']]
 
 export function App() {
   const [id, error, save] = [use((s) => s.id), use((s) => s.error), use((s) => s.save)]
@@ -55,7 +54,7 @@ function Editor() {
   const wires = project.screens.some((s) => s.stage === 'wire')
   const why: Record<StepId, string> = {
     mood: '', system: '', plan: project.system.locked || wires ? '' : 'Lock the design system first',
-    brief: wires ? '' : 'Draw a page first', design: wires ? '' : 'Draw a page first',
+    design: wires ? '' : 'Draw a page first',
     build: project.screens.some((s) => s.stage === 'styled') ? '' : 'Design a screen first',
   }
   const stage = step === 'design' ? 'styled' : 'wire'
@@ -86,7 +85,6 @@ function Editor() {
       </header>
       {step === 'mood' && <MoodStep />}
       {step === 'system' && <><SystemStep /><div className="dock over-page"><Notice /></div></>}
-      {step === 'brief' && <BriefStep />}
       {step === 'build' && <BuildStep />}
       {step === 'plan' && <PlanStep />}
       {step === 'design' && (

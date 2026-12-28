@@ -1,89 +1,98 @@
-// The last step: decide on the architecture, agree on a plan, and let the AI write the code.
-import { useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Copy, Hammer, Plus, Sparkles, Trash2 } from 'lucide-react'
-import { askForPlan, buildAll } from '../ai.ts'
+// The last step: decide on the architecture, agree on the build steps, and get one document someone else can build from.
+import { useState, type CSSProperties } from 'react'
+import { ArrowDown, ArrowUp, Check, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { askForPlan } from '../ai.ts'
 import type { Plan, Task } from '../core/protocol.ts'
-import { edit, go, say, use } from '../store.ts'
+import { edit, go, set, use, type State } from '../store.ts'
 import { Cards, Picked } from './Cards.tsx'
 import { JobBar, Notice } from './Composer.tsx'
+import { Contents, NextDocument, Paper, textNow } from './Paper.tsx'
 import { NeedsAi, useReady } from './parts.tsx'
 
+const TABS: [State['tab'], string][] = [['parts', 'Architecture'], ['document', 'Document']]
+
 export function BuildStep() {
-  const project = use((s) => s.project)
-  const job = use((s) => s.job)
-  const ready = useReady()
-  const [wish, setWish] = useState('')
-  const { parts, plan, folder } = project
+  const project = use((s) => s.project), job = use((s) => s.job), tab = use((s) => s.tab)
+  const { parts, plan, features, system } = project
   const styled = project.screens.filter((s) => s.stage === 'styled')
-  const building = job?.kind === 'build'
-  const left = plan?.tasks.filter((t) => !t.done).length ?? 0
   if (!styled.length) {
-    return <main className="stage"><div className="empty"><h2>Design a screen first</h2><p>The code is written from your finished designs, so there has to be at least one.</p><button className="primary" onClick={() => go('design')}>Go to design</button></div></main>
+    return <main className="stage"><div className="empty"><h2>Design a screen first</h2><p>The document describes your finished designs, so there has to be at least one.</p><button className="primary" onClick={() => go('design')}>Go to design</button></div></main>
   }
+  const text = tab === 'document' ? textNow({ project, job }) : ''
   return (
     <div className="system build">
-      <nav className="panel left" aria-label="What gets built">
-        <h2>Goes into the code</h2>
-        {styled.map((s) => <p key={s.id} className="built-from"><Check className="good" />{s.name}</p>)}
-        <p className="built-from"><Check className="good" />Design tokens</p>
-        {project.system.components.length > 0 && <p className="built-from"><Check className="good" />{project.system.components.length} components with their rules</p>}
-        <p className="built-from">{project.brief ? <Check className="good" /> : <span className="warn">No</span>} brief</p>
-      </nav>
-      <main className="stage">
-        <Notice />
-        <JobBar />
-        <section className="build-part">
-          <h1>What should it be built with?</h1>
-          <fieldset disabled={!!job}><Cards parts={parts} page={styled.find((s) => s.width > 600) ?? styled[0]!} /></fieldset>
-        </section>
-        {plan && <PlanEditor plan={plan} disabled={!!job} />}
-        {building && job.text && <pre className="log" aria-label="Files written">{job.text}</pre>}
-      </main>
-      <aside className="panel right">
-        <section>
-          <h2>Architecture</h2>
-          <Picked parts={parts} />
-        </section>
-        <section>
-          <h2>1. Plan</h2>
-          <textarea rows={3} aria-label="Wishes for the plan" placeholder="Anything to keep in mind? (optional)" value={wish} onChange={(e) => setWish(e.target.value)} />
-          <button className={plan ? 'wide' : 'wide primary'} disabled={!ready} onClick={() => void askForPlan(wish)}><Sparkles /> {plan ? 'Plan again' : 'Propose a plan'}</button>
-          {plan?.tasks.some((t) => t.done) && <p className="hint">A new plan starts a new folder. The old code stays where it is.</p>}
-          <NeedsAi wide />
-        </section>
-        {plan && (
-          <section>
-            <h2>2. Code</h2>
-            {building ? <button className="wide" onClick={job.stop}>Stop</button>
-              : <button className="wide primary" disabled={!ready || !left} onClick={() => void buildAll()}><Hammer /> {!left ? 'Everything is built' : left < plan.tasks.length ? `Continue, ${left} left` : 'Start building'}</button>}
-            <p className="hint">The AI only writes files inside its own folder. It does not run anything on your computer.</p>
-            {folder && <CopyRow label="Folder" text={`builds/${folder}`} />}
-            {folder && plan.run && <CopyRow label="Start it with" text={plan.run} />}
-          </section>
+      <NextDocument />
+      {/* The tabs stay the same elements on every tab, so they keep the focus. */}
+      <nav className="panel left" aria-label="Build">
+        <div className="tabs" role="tablist" aria-label="What to show">
+          {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => set({ tab: id })}>{name}</button>)}
+        </div>
+        {tab === 'document' ? <Contents text={text} /> : (
+          <>
+            <h2>Goes into the document</h2>
+            {styled.map((s) => <p key={s.id} className="built-from"><Check className="good" />{s.name}</p>)}
+            <p className="built-from"><Check className="good" />Design tokens</p>
+            {system.components.length > 0 && <p className="built-from"><Check className="good" />{system.components.length} component{system.components.length === 1 ? ' with its' : 's with their'} rules</p>}
+            {features.map((f) => <p key={f.id} className="built-from"><Check className="good" />{f.name}</p>)}
+            <Notes notes={project.notes} />
+          </>
         )}
-      </aside>
+      </nav>
+      {tab === 'document' ? <Paper text={text} /> : (
+        <>
+          <main className="stage">
+            <section className="build-part">
+              <h1>What should it be built with?</h1>
+              <fieldset disabled={!!job}><Cards parts={parts} page={styled.find((s) => s.width > 600) ?? styled[0]!} /></fieldset>
+            </section>
+            {plan && <PlanEditor plan={plan} disabled={!!job} />}
+          </main>
+          <aside className="panel right">
+            <section>
+              <h2>Architecture</h2>
+              <Picked parts={parts} />
+            </section>
+            <JobBar />
+            <section><NeedsAi wide /></section>
+          </aside>
+        </>
+      )}
+      <div className="dock over-page"><Notice /></div>
     </div>
   )
 }
 
-const CopyRow = ({ label, text }: { label: string; text: string }) => (
-  <div className="copy"><span>{label}</span><code>{text}</code>
-    <button className="icon" aria-label={`Copy ${label.toLowerCase()}`} title="Copy" onClick={() => navigator.clipboard.writeText(text).then(() => say('Copied.'), () => say('The browser blocked copying. Select the text instead.', true))}><Copy /></button></div>
-)
+/** What whoever builds it has to keep in mind. It goes into the document as it is. */
+function Notes({ notes }: { notes: string[] }) {
+  const [text, setText] = useState('')
+  const add = () => { const note = text.trim(); if (note && !notes.includes(note)) edit((p) => ({ ...p, notes: [...p.notes, note] })); setText('') }
+  return (
+    <>
+      <h2 className="nav-title">Keep in mind</h2>
+      {notes.map((n, i) => (
+        <p key={n} className="built-from note"><span title={n}>{n}</span>
+          <button className="icon" aria-label={`Remove "${n.slice(0, 40)}"`} title="Remove" onClick={() => edit((p) => ({ ...p, notes: p.notes.toSpliced(i, 1) }))}><X /></button></p>
+      ))}
+      <form onSubmit={(e) => { e.preventDefault(); add() }}>
+        <input aria-label="Something to keep in mind" placeholder="Add something" value={text} onChange={(e) => setText(e.target.value)} onBlur={() => document.hasFocus() && add()} />
+      </form>
+    </>
+  )
+}
 
 function PlanEditor({ plan, disabled }: { plan: Plan; disabled: boolean }) {
-  const save = (change: Partial<Plan>, tag = '') => edit((p) => ({ ...p, plan: { ...p.plan!, ...change } }), tag)
-  const task = (i: number, change: Partial<Task>, tag: string) => save({ tasks: plan.tasks.with(i, { ...plan.tasks[i]!, ...change }) }, `${tag}-${i}`)
-  const move = (i: number, by: number) => save({ tasks: plan.tasks.toSpliced(i, 1).toSpliced(i + by, 0, plan.tasks[i]!) })
+  const ready = useReady()
+  const save = (tasks: Task[], tag = '') => edit((p) => ({ ...p, plan: { ...p.plan!, tasks } }), tag)
+  const task = (i: number, change: Partial<Task>, tag: string) => save(plan.tasks.with(i, { ...plan.tasks[i]!, ...change }), `${tag}-${i}`)
+  const move = (i: number, by: number) => save(plan.tasks.toSpliced(i, 1).toSpliced(i + by, 0, plan.tasks[i]!))
   return (
     <section className="build-part">
-      <h1>Plan</h1>
-      <p className="lead">{plan.summary}</p>
+      <h1>Build steps</h1>
       <fieldset disabled={disabled}>
         <ol className="tasks">
           {plan.tasks.map((t, i) => (
-            <li key={i} data-done={t.done}>
-              <b>{t.done ? <Check aria-label="Done" /> : i + 1}</b>
+            <li key={i} style={{ '--i': i } as CSSProperties}>
+              <b>{i + 1}</b>
               <div>
                 <input aria-label={`Step ${i + 1}`} value={t.title} onChange={(e) => task(i, { title: e.target.value }, 'title')} />
                 <textarea aria-label={`Details of step ${i + 1}`} rows={2} value={t.detail} onChange={(e) => task(i, { detail: e.target.value }, 'detail')} />
@@ -91,12 +100,12 @@ function PlanEditor({ plan, disabled }: { plan: Plan; disabled: boolean }) {
               <span>
                 <button className="icon" aria-label={`Move step ${i + 1} up`} disabled={!i} onClick={() => move(i, -1)}><ArrowUp /></button>
                 <button className="icon" aria-label={`Move step ${i + 1} down`} disabled={i === plan.tasks.length - 1} onClick={() => move(i, 1)}><ArrowDown /></button>
-                <button className="icon" aria-label={`Remove step ${i + 1}`} onClick={() => save({ tasks: plan.tasks.toSpliced(i, 1) })}><Trash2 /></button>
+                <button className="icon" aria-label={`Remove step ${i + 1}`} onClick={() => save(plan.tasks.toSpliced(i, 1))}><Trash2 /></button>
               </span>
             </li>
           ))}
         </ol>
-        <button onClick={() => save({ tasks: [...plan.tasks, { title: 'New step', detail: '', done: false }] })}><Plus /> Add a step</button>
+        <div className="row"><button onClick={() => save([...plan.tasks, { title: 'New step', detail: '' }])}><Plus /> Add a step</button><button disabled={!ready} onClick={() => void askForPlan()}><Sparkles /> Plan again</button></div>
       </fieldset>
     </section>
   )

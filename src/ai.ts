@@ -1,15 +1,16 @@
 import type {
-  BriefRequest, BuildEvent, FeaturePlan, FeatureRequest, BuildRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
+  FeaturePlan, FeatureRequest, HandoffRequest, Highlight, Picture, Plan, PlanRequest, Proposal, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest,
   Sheet, Snapshot, Taste, TasteRequest, TextEvent, ValueEvent, WhyRequest,
 } from './core/protocol.ts'
 import { partsText } from './core/architecture.ts'
+import { stamp } from './core/handoff.ts'
 import { addComponents, type Component } from './core/library.ts'
 import { applyRule, type RuleAnswer } from './core/rule.ts'
 import { directionText } from './core/taste.ts'
 import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { placePage } from './features.ts'
-import { briefOf, makeSpec } from './spec.tsx'
+import { briefOf } from './spec.tsx'
 import { boardOf, edit, editMark, featureWith, get, homeTool, move, newId, onCanvas, openMark, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
@@ -444,49 +445,33 @@ export const askForRule = (text: string, screen: string, area: string[], mark = 
   chat('design', `Rule: ${text}`, `${answer.summary} Saved as a rule of ${component}.`, 'rule')
 })
 
-export const askForBrief = () => run({ kind: 'brief', label: 'Writing the brief' }, async (signal) => {
-  const { project: p } = get()
-  const body: BriefRequest = { project: p.name, notes: p.brief, features: briefOf({ ...p, brief: '' }), screens: p.screens.filter((s) => s.stage === 'wire').map(toSheet) }
-  const brief = await writing('/api/brief', body, signal)
-  edit((q) => ({ ...q, brief }))
-})
+// ---------- the document ----------
 
-// ---------- building ----------
+/** What the steps are about: the architecture, the notes and the finished pages. */
+const planOf = (p: Project) => stamp(JSON.stringify([p.parts, p.notes, p.screens.filter((s) => s.stage === 'styled').map((s) => s.name)]))
+export const planFits = (p: Project) => p.plan?.for === planOf(p)
 
-export const askForPlan = (wish: string) => run({ kind: 'plan', label: 'Planning the build' }, async (signal) => {
+/** keep: brings the steps up to date, so what the person wrote into them stays. Steps of an older version were about something else. */
+export const askForPlan = (keep = false) => run({ kind: 'plan', label: 'Planning the build steps' }, async (signal) => {
   const { project: p } = get()
-  const body: PlanRequest = {
-    project: p.name, stack: partsText(p.parts), brief: p.brief, direction: directionText(p.direction), wish,
-    screens: p.screens.filter((s) => s.stage === 'styled').map((s) => s.name),
-  }
+  const body: PlanRequest = { project: p.name, stack: partsText(p.parts), brief: briefOf(p), direction: directionText(p.direction), screens: p.screens.filter((s) => s.stage === 'styled').map((s) => s.name), steps: keep && p.plan?.for ? p.plan.tasks : [] }
   const plan = await value<Plan>('/api/plan', body, signal)
-  // A new plan is a new app, so it doesn't write over the last one.
-  edit((q) => ({ ...q, plan, folder: '' }))
+  edit((q) => ({ ...q, plan: { ...plan, for: planOf(p) } }))
 })
 
-/** Codes every step of the plan that isn't done yet. Stopping keeps the finished ones, so it can go on later. */
-export const buildAll = () => run({ kind: 'build', label: 'Writing out the design' }, async (signal) => {
-  if (!get().project.folder) {
-    const slug = get().project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'app'
-    edit((p) => ({ ...p, folder: `${slug}-${newId()}` }))
+/** Everything the AI writes the document from. When this changes, the document is out of date. */
+export const handoffOf = (p: Project) => stamp(JSON.stringify([p.name, p.parts, p.plan?.tasks, briefOf(p), p.screens.map((s) => [s.name, s.stage, s.nodes, s.html])]))
+
+/** Writes the document another agent builds from. It can be read while it is being written. */
+export const askForHandoff = () => run({ kind: 'handoff', label: 'Writing the document' }, async (signal) => {
+  const { project: p } = get(), designs = p.screens.filter((s) => s.stage === 'styled'), used = new Set(designs.map((s) => s.from)), wires = p.screens.filter((s) => s.stage === 'wire')
+  const body: HandoffRequest = {
+    project: p.name, stack: partsText(p.parts), brief: briefOf(p), steps: p.plan?.tasks ?? [], designs: designs.map(toSheet),
+    drawings: wires.filter((s) => used.has(s.id)).map(toSheet), open: wires.filter((s) => !used.has(s.id)).map((s) => s.name),
   }
-  const spec = makeSpec(get().project)
-  for (;;) {
-    const { plan, parts, folder } = get().project
-    const task = plan!.tasks.findIndex((t) => !t.done)
-    if (task < 0) break
-    patchJob({ label: `Step ${task + 1} of ${plan!.tasks.length}: ${plan!.tasks[task].title}`, text: '' })
-    let finished = false
-    const body: BuildRequest = { folder, stack: partsText(parts), plan: plan!, task, spec }
-    await events<BuildEvent>('/api/build', body, signal, (e) => {
-      if (e.t === 'file') patchJob({ text: `${get().job?.text ?? ''}${e.path}\n` })
-      if (e.t === 'error') throw new Error(e.message)
-      if (e.t === 'done') finished = true
-    })
-    if (!finished) throw new Error('The connection closed before this step was finished. The files so far are kept. Press Continue to do it again.')
-    edit((p) => ({ ...p, plan: { ...p.plan!, tasks: p.plan!.tasks.map((t, i) => (i === task ? { ...t, done: true } : t)) } }))
-  }
-  say(`Built. The code is in builds/${get().project.folder}.`)
+  const text = await writing('/api/handoff', body, signal)
+  if (!/^## .*Brief/m.test(text)) throw new Error('The answer was not a whole document, so nothing was changed. Try again.')
+  edit((q) => ({ ...q, handoff: { text, of: handoffOf(p) } }))
 })
 
 // ---------- highlights ----------

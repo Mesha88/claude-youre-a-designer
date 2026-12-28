@@ -1,9 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { runTool } from '../../server/build.ts'
 import { flatten, readAnswer } from '../../server/claude.ts'
 import { userContent } from '../../server/prompt.ts'
 import { contrast, fromHsl, fromHsv, hsl, hsv, lch, toHex } from './color.ts'
@@ -580,23 +576,6 @@ test('a summary keeps every comment, and approving keeps what was liked', () => 
   assert.match(directionText(approved(taste, NIGHT)), /They like:\n- Photos with bits of the app on top\n- Calm\nRules:\n- Body at 14px/)
 })
 
-test('the coding tools stay inside the build folder and never touch the design', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'wizard-test-'))
-  const changed: string[] = []
-  const run = (name: string, input: object) => runTool(root, name, input as Record<string, unknown>, (p) => changed.push(p))
-  for (const path of ['../out.txt', 'C:/out.txt', '/out.txt', 'src/../../out.txt', 'design/tokens.css', 'Design/x.css', './design/x.css', 'src/../design/x.css']) {
-    assert.equal((await run('write_file', { path, text: 'x' })).bad, true, path)
-  }
-  assert.equal((await run('write_file', { path: 'src/a.ts', text: 'const a = 1\nconst b = 1\n' })).bad, false)
-  assert.match((await run('edit_file', { path: 'src/a.ts', find: '1', replace: '$&' })).text, /appears 2 times/)
-  assert.equal((await run('edit_file', { path: 'src/a.ts', find: 'a = 1', replace: 'a = "$&"' })).bad, false)
-  assert.equal(readFileSync(join(root, 'src/a.ts'), 'utf8'), 'const a = "$&"\nconst b = 1\n')
-  writeFileSync(join(root, 'package.json'), '{}')
-  assert.equal((await run('list_files', {})).text, 'package.json\nsrc/a.ts')
-  assert.equal((await run('write_file', { path: 'x' })).bad, true)
-  assert.deepEqual(changed, ['src/a.ts', 'src/a.ts'])
-})
-
 test('Claude Code answers are read while they are written', async () => {
   const read = async (lines: object[], o: Parameters<typeof readAnswer>[1]) => {
     const text = lines.map((l) => `${JSON.stringify(l)}\n`).join('')
@@ -609,12 +588,6 @@ test('Claude Code answers are read while they are written', async () => {
   const answer = await read([begin, json('{"a":'), begin, json('{"a"'), json(':1}'), { type: 'result', is_error: false, result: '', structured_output: { a: 1 } }], { schema: {}, onText: (soFar) => seen.push(soFar) })
   assert.equal(answer, '{"a":1}')
   assert.deepEqual(seen, ['{"a":', '{"a"', '{"a":1}'])
-
-  const files: string[] = []
-  const write = (id: string, file_path: string) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Write', input: { file_path } }] } })
-  const done = (tool_use_id: string, is_error: boolean) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id, is_error }] } })
-  await read([write('1', 'a.ts'), done('1', false), write('2', 'design/x.css'), done('2', true), { type: 'result', result: 'ok' }], { folder: { path: '', changed: (p) => files.push(p) } })
-  assert.deepEqual(files, ['a.ts'])
 
   await assert.rejects(read([{ type: 'result', is_error: true, result: 'Failed to authenticate: OAuth session expired' }], {}), /claude auth login/)
   await assert.rejects(read([], {}), /without an answer/)

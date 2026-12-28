@@ -57,7 +57,7 @@ export function PlanStep() {
             <button className="nav ghost" disabled={!wires.length} onClick={addFeature}><Plus /> New feature</button>
           </>
         )}
-        <Next><NextStep to="brief" why={wires.length ? '' : 'Draw a page first'} /></Next>
+        <Next><NextStep to="design" why={wires.length ? '' : 'Draw a page first'} /></Next>
       </nav>
       <div className="feature" data-way={run.way}>
         <PlanHead first={feature?.pages[0] ?? wires[0]?.id} way={page ? way : []} open={!!page} />

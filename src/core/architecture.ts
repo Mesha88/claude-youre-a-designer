@@ -8,7 +8,7 @@ export const NONE = 'none'
 /** Where every project starts, so there is always a whole architecture to change. */
 export const START: Parts = { code: 'GitHub', hosting: 'Vercel', frontend: 'Next.js', backend: 'Supabase', data: 'Supabase', files: 'Supabase', email: 'Resend', payments: NONE, accounts: 'Supabase' }
 
-export const LABELS: Record<PartId, string> = { code: 'Version control', hosting: 'Hosting', frontend: 'Frontend', backend: 'Backend', data: 'Database', files: 'Files', email: 'Emails', payments: 'Payments', accounts: 'Sign-in' }
+export const LABELS: Record<PartId, string> = { frontend: 'Frontend', backend: 'Backend', hosting: 'Hosting', code: 'Version control', data: 'Database', files: 'Files', email: 'Emails', payments: 'Payments', accounts: 'Sign-in' }
 
 /** What a backend already has, under the name it has there. */
 export const INCLUDED: Record<string, Partial<Record<PartId, string>>> = {
@@ -51,11 +51,14 @@ export const nameOf = (parts: Parts, id: PartId) => (covered(parts, id) ? INCLUD
 /** What comes along with each way to make the pages. */
 export const WITH: Record<string, string> = { React: 'Vite, TypeScript', Vue: 'Nuxt, TypeScript', 'Next.js': 'React, Tailwind CSS', Shopify: 'Hydrogen, React', Svelte: 'SvelteKit', HTML: 'CSS, JavaScript' }
 
-/** The whole architecture in words, for the AI. */
-export const partsText = (parts: Parts) => (Object.keys(LABELS) as PartId[]).map((id) => {
+/** What a part is done with, in full words. */
+export const byOf = (parts: Parts, id: PartId) => {
   const more = id === 'frontend' ? WITH[parts.frontend] && ` with ${WITH[parts.frontend]}` : covered(parts, id) && `, part of ${parts.backend}`
-  return `${LABELS[id]}: ${nameOf(parts, id)}${more || ''}`
-}).join('\n')
+  return `${nameOf(parts, id)}${more || ''}`
+}
+
+/** The whole architecture in words, for the AI. */
+export const partsText = (parts: Parts) => (Object.keys(LABELS) as PartId[]).map((id) => `${LABELS[id]}: ${byOf(parts, id)}`).join('\n')
 
 export function choose(parts: Parts, id: PartId, use: string): Parts {
   let next = { ...parts, [id]: use }

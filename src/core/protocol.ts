@@ -71,7 +71,7 @@ export interface RuleRequest {
   images: string[]
 }
 
-/** Plain writing: the brief, and answers about the moodboard. */
+/** Plain writing: the document, and answers about the moodboard. */
 export type TextEvent = { t: 'text'; text: string } | { t: 'done' } | Failure
 /** One finished answer. */
 export type ValueEvent<T> = { t: 'done'; value: T } | Retry | Failure
@@ -79,9 +79,6 @@ export type ValueEvent<T> = { t: 'done'; value: T } | Retry | Failure
 export interface FeatureRequest { brief: string; name: string; wish: string; pages: Sheet[] }
 /** pages: names, in the order people go through them. */
 export interface FeaturePlan { name: string; pages: string[]; summary: string }
-
-/** features: what gets made, and the way through the pages for each feature. */
-export interface BriefRequest { project: string; notes: string; features: string; screens: Sheet[] }
 
 export interface WhyRequest { question: string; note: string; from: string; whole: string; part: string }
 
@@ -129,13 +126,14 @@ export interface Direction {
 export interface RolesRequest { about: string; direction: string; system: System }
 export type { Proposal }
 
-export interface Task { title: string; detail: string; done: boolean }
-export interface Plan { summary: string; run: string; tasks: Task[] }
-export interface PlanRequest { project: string; stack: string; brief: string; direction: string; screens: string[]; wish: string }
+export interface Task { title: string; detail: string }
+/** for: a stamp of what the steps were made for. */
+export interface Plan { tasks: Task[]; for?: string }
+/** steps: the ones there are, when they only need to be brought up to date. */
+export interface PlanRequest { project: string; stack: string; brief: string; direction: string; screens: string[]; steps: Task[] }
 
-export interface SpecFile { path: string; text: string; /** text is base64 */ binary?: boolean }
-export interface BuildRequest { folder: string; stack: string; plan: Plan; task: number; spec: SpecFile[] }
-export type BuildEvent = { t: 'file'; path: string } | { t: 'done'; summary: string } | Failure
+/** drawings: the low fidelity pages, which show how things behave. open: pages that are drawn but not designed. */
+export interface HandoffRequest { project: string; stack: string; brief: string; steps: Task[]; designs: Sheet[]; drawings: Sheet[]; open: string[] }
 
 export interface Status { connected: boolean; reason: string }
 

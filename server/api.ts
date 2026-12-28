@@ -3,11 +3,11 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { Plugin } from 'vite'
 import type {
-  BriefRequest, BuildEvent, BuildRequest, FeaturePlan, FeatureRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
+  FeaturePlan, FeatureRequest, HandoffRequest, Plan, PlanRequest, Proposal, Retry, RolesRequest, RuleRequest, ScreenEvent, ScreenRequest, Status, Taste, TasteRequest, TextEvent, WhyRequest,
 } from '../src/core/protocol.ts'
 import { addComponents, componentProblems, instances } from '../src/core/library.ts'
 import { proposalProblems, withStates } from '../src/core/roles.ts'
@@ -15,7 +15,6 @@ import { applyRule, readComponent, ruleProblems, type RuleAnswer, type WireCompo
 import { tasteProblems, tidyDirection } from '../src/core/taste.ts'
 import { drawn } from '../src/core/tokens.ts'
 import { applyPatch, check, clean, fromWire, keepFunction, lostFunction, type Upsert, type WireNode } from '../src/core/tree.ts'
-import { TOOLS, prepare, runTool } from './build.ts'
 import { askClaude, signedIn } from './claude.ts'
 import { projects } from './files.ts'
 import * as P from './prompt.ts'
@@ -23,8 +22,6 @@ import { snapshot } from './snapshot.ts'
 
 const MODEL = 'claude-opus-5-6'
 const MAX_BODY = 100 * 1024 * 1024
-/** Enough for a large task. Stops a build that goes in circles from spending without end. */
-const MAX_TURNS = 80
 
 // Shared by every AI call. If the model declines a request, the API retries it on a fallback model.
 const base = {
@@ -78,13 +75,12 @@ const textOf = (m: Anthropic.Beta.BetaMessage) => m.content.map((b) => (b.type =
 type Send<E> = (e: E) => void
 type Content = string | Anthropic.Beta.BetaContentBlockParam[]
 
-const start = (system: string, messages: Anthropic.Beta.BetaMessageParam[], signal: AbortSignal, extra: { schema?: object; tools?: Anthropic.Beta.BetaTool[]; quick?: boolean } = {}) =>
+const start = (system: string, messages: Anthropic.Beta.BetaMessageParam[], signal: AbortSignal, extra: { schema?: object; quick?: boolean } = {}) =>
   new Anthropic().beta.messages.stream({
     ...base,
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     // Someone is watching a small edit happen, so it thinks less and starts sooner.
     output_config: { effort: extra.quick ? 'low' : 'medium', ...(extra.schema && { format: { type: 'json_schema', schema: extra.schema as Record<string, unknown> } }) },
-    ...(extra.tools && { tools: extra.tools }),
     messages,
   }, { signal })
 
@@ -240,37 +236,8 @@ const feature = (req: FeatureRequest, send: Send<Retry>, signal: AbortSignal) =>
 
 const plan = (req: PlanRequest, send: Send<Retry>, signal: AbortSignal) => settle({
   system: P.PLAN_PROMPT, content: P.planContent(req), schema: P.planSchema,
-  read: (text): Plan => { const p = JSON.parse(text) as Plan; return { ...p, tasks: p.tasks.map((t) => ({ ...t, done: false })) } },
-  problems: (p) => (p.tasks.length ? [] : ['The plan has no tasks.']),
+  read: (text) => JSON.parse(text) as Plan, problems: (p) => (p.tasks.length ? [] : ['The plan has no tasks.']),
 }, send, signal)
-
-async function build(req: BuildRequest, send: Send<BuildEvent>, signal: AbortSignal) {
-  const { root, files } = await prepare(req)
-  // Only ever added to, never edited: thinking blocks are tied to the conversation they came from.
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: P.buildContent(req, files) }]
-  if (via === 'claude') {
-    const changed = (path: string) => send({ t: 'file', path: relative(root, path).replaceAll('\\', '/') })
-    const summary = await askClaude(P.BUILD_PROMPT, messages, { model: MODEL, effort: 'medium', signal, folder: { path: root, changed } })
-    await prepare(req) // whatever happened, the spec is as it was
-    return send({ t: 'done', summary: summary.trim() })
-  }
-  for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const message = await start(P.BUILD_PROMPT, messages, signal, { tools: TOOLS }).finalMessage()
-    if (message.stop_reason !== 'tool_use') {
-      assertFinished(message)
-      return send({ t: 'done', summary: textOf(message).trim() })
-    }
-    const results: Anthropic.Beta.BetaToolResultBlockParam[] = []
-    for (const b of message.content) {
-      if (b.type !== 'tool_use') continue
-      signal.throwIfAborted()
-      const { text, bad } = await runTool(root, b.name, b.input as Record<string, unknown>, (path) => send({ t: 'file', path }))
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: text, is_error: bad })
-    }
-    messages.push({ role: 'assistant', content: message.content }, { role: 'user', content: results })
-  }
-  throw new Error('This task took too many steps, so it was stopped. The files so far are kept. Split it into smaller tasks.')
-}
 
 async function body(req: IncomingMessage) {
   const chunks: Buffer[] = []
@@ -288,9 +255,8 @@ const value = (work: (input: any, send: Send<Retry>, signal: AbortSignal) => Pro
 
 const WORK: Record<string, Work> = {
   screen: (input: ScreenRequest, send, signal) => (input.stage === 'wire' ? sketch : design)(input, send, signal),
-  brief: (input: BriefRequest, send, signal) => write(P.BRIEF_PROMPT, P.briefContent(input), send, signal),
+  handoff: (input: HandoffRequest, send, signal) => write(P.HANDOFF_PROMPT, P.handoffContent(input), send, signal),
   why: (input: WhyRequest, send, signal) => write(P.WHY_PROMPT, P.whyContent(input), send, signal),
-  build,
   taste: value(taste), roles: value(roles), rule: value(rule), feature: value(feature), plan: value(plan),
   snapshot: value((input: { url: string }, _, signal) => snapshot(input.url, signal)),
 }

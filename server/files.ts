@@ -1,7 +1,7 @@
-// Everything the server keeps on disk: projects, and the code it builds.
+// Everything the server keeps on disk: the projects.
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { ProjectCard } from '../src/core/protocol.ts'
 
 const HOME = 'data/projects'
@@ -13,7 +13,7 @@ const fileOf = (dir: string, id: string) => {
 }
 
 /** Writes beside the file first, so a crash halfway never damages the old one. */
-async function save(path: string, text: string | Buffer) {
+async function save(path: string, text: string) {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(`${path}.tmp`, text)
   await rename(`${path}.tmp`, path)
@@ -48,34 +48,3 @@ export const projects = {
     return (await Promise.all(cards)).filter((c) => c !== null).sort((a, b) => b.edited - a.edited)
   },
 }
-
-// ---------- built code ----------
-
-export const buildRoot = (folder: string) => {
-  if (!/^[a-z0-9-]{1,60}$/.test(folder)) throw new Error('That is not a build folder.')
-  return resolve('builds', folder)
-}
-
-/** The full path of a file, or an error when it would land outside the folder. */
-export function inside(root: string, path: string): string {
-  const full = resolve(root, path)
-  if (!full.startsWith(root + sep)) throw new Error(`${path} is outside the project folder.`)
-  return full
-}
-
-export async function listFiles(root: string): Promise<string[]> {
-  if (!existsSync(root)) return []
-  const out: string[] = []
-  const walk = async (dir: string, prefix: string) => {
-    for (const e of await readdir(dir, { withFileTypes: true })) {
-      if (['node_modules', '.git', 'dist', '.next'].includes(e.name)) continue
-      if (e.isDirectory()) await walk(join(dir, e.name), `${prefix}${e.name}/`)
-      else out.push(prefix + e.name)
-    }
-  }
-  await walk(root, '')
-  return out.sort()
-}
-
-export const put = async (root: string, path: string, text: string | Buffer) => save(inside(root, path), text)
-export const take = async (root: string, path: string) => readFile(inside(root, path), 'utf8')
