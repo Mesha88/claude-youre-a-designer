@@ -42,13 +42,13 @@ export function isOn(n: Node, play: Play): boolean {
   return play[first.key] === (first.verb === 'set' ? first.value : 'on') && play[first.key] !== ''
 }
 
-const words = (nodes: Node[], n: Node): string => [n.text, ...kids(nodes, n.id).map((k) => words(nodes, k))].join(' ').toLowerCase()
+const words = (nodes: Node[], n: Node): string => [n.text, ...kids(nodes, n.id).map((k) => words(nodes, k))].filter(Boolean).join(' ')
 
 export function shown(n: Node, nodes: Node[], play: Play): boolean {
   const c = condition(n.when)
   if (c && ((play[c.key] ?? '') === c.value) === c.not) return false
   const query = play[typed(n.parent)]
-  return !query || words(nodes, n).includes(query)
+  return !query || words(nodes, n).toLowerCase().includes(query)
 }
 
 /** Changes the values so this layer can be seen, for picking a closed dialog in the layer list. */
@@ -60,6 +60,21 @@ export function reveal(nodes: Node[], id: string, play: Play): Play {
     delete next[typed(n.parent)]
   }
   return next
+}
+
+/** Another way a screen can look. at: a layer that only shows then. name: what opens it. */
+export interface State { at: string; name: string }
+
+/** Every tab, dialog and message that is closed when the screen opens. */
+export function statesOf(nodes: Node[]): State[] {
+  const first = start(nodes), out = new Map<string, State>()
+  for (const n of nodes) {
+    const c = condition(n.when)
+    if (!c || c.not || (first[c.key] ?? '') === c.value || out.has(n.when)) continue
+    const by = nodes.find((x) => c.value && actions(x.does)?.some((a) => a.key === c.key && (a.verb === 'toggle' ? 'on' : a.value) === c.value))
+    if (by) out.set(n.when, { at: n.id, name: words(nodes, by) || by.name })
+  }
+  return [...out.values()]
 }
 
 /** What closes a dialog when someone clicks beside it. */

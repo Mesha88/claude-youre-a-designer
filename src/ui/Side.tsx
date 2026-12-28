@@ -169,7 +169,8 @@ export function Inspector({ top }: { top?: ReactNode }) {
   const { project, sel, target, step, job } = { project: use((s) => s.project), sel: use((s) => s.sel), target: use((s) => s.target), step: use((s) => s.step), job: use((s) => s.job) }
   const hidden = use(aside)
   const [width, setWidth] = useState(0)
-  const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : target))
+  // The build step is about the whole project, until something is picked.
+  const screen = project.screens.find((s) => s.id === (sel?.type === 'node' ? sel.screen : sel || step !== 'build' ? target : ''))
   const picked = sel?.type === 'node' ? sel.id : ''
   const node = screen?.nodes.find((n) => n.id === picked)
   const path = useMemo(() => (screen && picked ? pathTo(layersOf(screen), picked) : []), [screen, picked])
@@ -184,7 +185,7 @@ export function Inspector({ top }: { top?: ReactNode }) {
       {node && screen ? <fieldset disabled={worksOn(job, screen.id)}><NodeEditor key={node.id} screen={screen} node={node} names={names} /></fieldset>
         : sel?.type === 'ref' ? <Selected /> : (
           <>
-            {(!picked && top) || (screen ? <PageRow screen={screen} /> : step !== 'design' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>)}
+            {(!picked && top) || (screen ? <PageRow screen={screen} /> : step === 'plan' && <section className="row"><h2 className="grow">New page</h2><Devices value={fresh} onChange={setWidth} /></section>)}
             {screen?.stage === 'wire' && picked && <fieldset disabled={worksOn(job, screen.id)}><ElementEditor key={picked} screen={screen} id={picked} names={names} /></fieldset>}
             {issues.length > 0 && (
               <section>
@@ -212,7 +213,7 @@ const Opens = ({ value, names, onChange }: { value: string; names: string[]; onC
 
 /** One part of a drawing. */
 function ElementEditor({ screen, id, names }: { screen: Screen; id: string; names: string[] }) {
-  const el = elementIn(screen.html, id)
+  const el = elementIn(screen.html, id), step = use((s) => s.step)
   if (!el) return null
   const save = (html: string, tag = '') => editScreen(screen.id, { html }, tag && `${id}-${tag}`)
   return (
@@ -221,14 +222,14 @@ function ElementEditor({ screen, id, names }: { screen: Screen; id: string; name
       {el.text !== null && <Field label="Text" value={el.text} commit={(v) => save(changeElement(screen.html, id, (x) => { x.textContent = v }))} />}
       <Opens value={el.goTo} names={names} onChange={(v) => save(setData(screen.html, id, 'goto', v))} />
       <textarea rows={3} aria-label="What it does" placeholder="What does it do?" value={el.note} onChange={(e) => save(setData(screen.html, id, 'note', e.target.value), 'note')} />
-      <button className="wide" onClick={() => markLayer(screen.id, id)}><MessageSquarePlus /> Comment on this</button>
+      {step !== 'build' && <button className="wide" onClick={() => markLayer(screen.id, id)}><MessageSquarePlus /> Comment on this</button>}
       <button className="wide" onClick={removeSelected}><Trash2 /> Delete</button>
     </section>
   )
 }
 
 function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names: string[] }) {
-  const project = use((s) => s.project)
+  const project = use((s) => s.project), step = use((s) => s.step)
   const system = useMemo(() => drawn(project.system), [project.system])
   const setNode = (patch: Partial<Node>, tag = '') => editNode(screen.id, node.id, patch, tag && `${node.id}-${tag}`)
   const found = node.use ? lookUp(system.components, node.use) : null
@@ -240,7 +241,7 @@ function NodeEditor({ screen, node, names }: { screen: Screen; node: Node; names
     <>
       <section>
         <div className="row layer-head"><h2 className="clip">{node.name || node.id}</h2>
-          <button className="icon" aria-label="Comment on this layer" title="Comment (M)" onClick={() => markLayer(screen.id, node.id)}><MessageSquarePlus /></button>
+          {step !== 'build' && <button className="icon" aria-label="Comment on this layer" title="Comment (M)" onClick={() => markLayer(screen.id, node.id)}><MessageSquarePlus /></button>}
           {node.parent !== '' && <button className="icon" aria-label="Delete layer" title="Delete layer" onClick={removeSelected}><Trash2 /></button>}
         </div>
         {found ? (

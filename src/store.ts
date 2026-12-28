@@ -214,9 +214,12 @@ export const inBars = (s: State) => s.step === 'plan' && !s.words
 /** Moves the prototype to a page. */
 export const move = (target: string, trail: string[], way: 'on' | 'back' = 'on') => set({ target, sel: null, notice: null, run: { trail, way, n: state.run.n + 1 } })
 
-/** The pages of a step. In the design step every page is there once: as its design, or as its drawing until there is one. */
+/** The pages of a step. After the plan every page is there once: as its design, or as its drawing until there is one. */
 export const pagesOf = (p: Project, step: StepId) =>
-  p.screens.filter((s) => (step === 'design' ? s.stage === 'styled' || !p.screens.some((d) => d.from === s.id) : s.stage === 'wire'))
+  p.screens.filter((s) => (step === 'plan' ? s.stage === 'wire' : s.stage === 'styled' || !p.screens.some((d) => d.from === s.id)))
+
+/** What a page of the plan is shown as: its design, once the plan is done and it has one. */
+export const versionOf = (page: string) => (state.step !== 'plan' && state.project.screens.find((s) => s.stage === 'styled' && s.from === page)?.id) || page
 
 /** Whether the AI is changing a page right now, or designing it. Until it is done, nobody else should. */
 export const worksOn = (job: Job | null, id: string) => job?.target === id || job?.draft?.from === id
@@ -240,27 +243,31 @@ export const openMark = (id: string, item: string) => set({ sel: { type: 'mark',
 /** What the canvas shows in a step. */
 export function onCanvas(p: Project, step: StepId) {
   const board = boardOf(step)
-  const refs = step === 'plan' ? [] : p.refs.filter((r) => r.board === board)
+  // The build step only shows what is finished.
+  const refs = step === 'plan' || step === 'build' ? [] : p.refs.filter((r) => r.board === board)
   const screens = board === 'mood' ? [] : step === 'plan' ? planned(p) : pagesOf(p, step)
   const ids = new Set([...refs, ...screens].map((i) => i.id))
-  return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: p.marks.filter((m) => ids.has(m.item)) }
+  return { refs, screens, sites: board === 'mood' ? p.sites : [], marks: step === 'build' ? [] : p.marks.filter((m) => ids.has(m.item)) }
 }
 
+/** The id a page has in the plan. A design has one of its own. */
+export const planId = (p: Project, page: string) => { const from = p.screens.find((s) => s.id === page)?.from; return p.screens.find((s) => s.id === from)?.id ?? page }
+
 /** The open feature, if this page is in it. A page can also be open while a feature it isn't part of still is. */
-export const featureWith = (s: State, page: string) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(page))?.id ?? ''
+export const featureWith = (s: State, page: string) => s.project.features.find((f) => f.id === s.feature && f.pages.includes(planId(s.project, page)))?.id ?? ''
 
 export const chatNow = (s: State) => (s.step === 'design' || s.step === 'build' ? s.step : s.feature || s.target)
 
 /** Whether something picked on the canvas has the right panel to itself: a picture, or a layer of a design with all its settings. */
-export const aside = (s: State) => s.sel?.type === 'ref' || (s.step === 'design' && s.sel?.type === 'node')
+export const aside = (s: State) => s.sel?.type === 'ref' || (s.step !== 'plan' && s.sel?.type === 'node')
 
-/** Opens a step on the page that was open before, which is its design in the design step and its drawing everywhere else. */
+/** Opens a step on the page that was open before, which is its design from the design step on and its drawing before. */
 export function go(step: StepId) {
   const { screens } = state.project
   const at = screens.find((s) => s.id === state.target)
   const designOf = (id?: string) => screens.find((s) => s.stage === 'styled' && s.from === id)
   const wires = screens.filter((s) => s.stage === 'wire')
-  const page = step !== 'design' ? (at?.stage === 'styled' ? wires.find((s) => s.id === at.from) : at) ?? (step === 'plan' ? wires[0] : undefined)
+  const page = step !== 'design' && step !== 'build' ? (at?.stage === 'styled' ? wires.find((s) => s.id === at.from) : at) ?? (step === 'plan' ? wires[0] : undefined)
     : designOf(at?.id) ?? at ?? wires.find((s) => !designOf(s.id)) ?? screens.find((s) => s.stage === 'styled')
   set({ step, feature: '', tab: step === 'build' ? 'parts' : 'prototype' })
   move(page?.id ?? '', [])

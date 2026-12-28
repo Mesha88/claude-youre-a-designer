@@ -40,6 +40,9 @@ export const controlsIn = (html: string): Control[] =>
   [...parse(html).querySelectorAll<HTMLElement>(USABLE)].filter((el) => el.id)
     .map((el) => ({ id: el.id, name: labelOf(el), goTo: el.dataset.goto ?? '', note: el.dataset.note ?? '' }))
 
+/** Everything in the menu of a drawing. Its design has the same parts under the same ids. */
+export const menuIn = (html: string) => new Set([...parse(html).querySelectorAll('nav [id]')].map((el) => el.id))
+
 /** Every element that can be picked, in order, with how deep it sits. */
 export const layersIn = (html: string) => {
   const depths = new Map<Element, number>()

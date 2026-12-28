@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { placeFeature, placePage, topicsOf } from './features.ts'
+import { statesOf } from './core/play.ts'
+import type { Node } from './core/tree.ts'
+import { placeFeature, placePage, pointsOf, topicsOf } from './features.ts'
 import type { Feature, Screen } from './store.ts'
 
 const features: Feature[] = [{ id: 'f', name: 'Book', pages: ['a', 'b'], note: '' }, { id: 'g', name: 'Change', pages: ['b'], note: '' }]
@@ -28,4 +30,28 @@ test('pages are numbered inside their feature, and the ones in no feature come l
 
 test('a feature whose pages are gone still has its number', () => {
   assert.deepEqual(short([{ id: 'e', name: 'Empty', pages: ['gone'], note: '' }, features[0]!]), ['1 Empty: ', '2 Book: 2.0 a, 2.1 b', '3 Other pages: 3.0 c'])
+})
+
+test('the build step shows the design of a page as soon as there is one', () => {
+  const screens = [page('a'), page('b'), { ...page('A', 'styled'), from: 'a' }, page('old', 'styled')]
+  assert.deepEqual(topicsOf({ features: [features[0]!], screens }, true).map((t) => t.pages.map((p) => `${p.page}>${p.screen.id}`).join()), ['a>A,b>b', 'old>old'])
+})
+
+const node = (id: string, parent: string, more: Partial<Node> = {}): Node => ({ id, parent, kind: 'box', name: id, text: '', icon: '', goTo: '', note: '', image: '', use: '', does: '', when: '', style: {}, ...more })
+
+test('a design lists what is closed when it opens, by what opens it', () => {
+  const nodes = [
+    node('root', '', { does: 'set tab next' }), node('next', 'root', { text: 'Next', does: 'set tab next' }), node('past', 'root', { does: 'set tab past' }), node('past-text', 'past', { text: 'Past' }),
+    node('more', 'root', { does: 'toggle menu' }), node('coming', 'root', { when: 'tab=next' }), node('gone', 'root', { when: 'tab=past' }), node('gone-2', 'root', { when: 'tab=past' }),
+    node('menu', 'root', { when: 'menu=on' }), node('closed', 'root', { when: 'menu!=on' }), node('never', 'root', { when: 'toast=yes' }),
+  ]
+  assert.deepEqual(statesOf(nodes), [{ at: 'gone', name: 'Past' }, { at: 'menu', name: 'more' }])
+})
+
+test('parts that do the same are one point, and the menu is left out', () => {
+  const nodes = [
+    node('root', '', { note: 'The page' }), node('home', 'root', { goTo: 'Home' }), node('list', 'root'), node('row-1', 'list', { goTo: 'Trip' }), node('row-2', 'list', { goTo: 'Trip' }),
+    node('save', 'root', { text: 'Save', note: 'Saves the trip' }), node('plain', 'root'), node('save-2', 'plain', { text: 'Save', note: 'Saves the trip' }),
+  ]
+  assert.deepEqual(pointsOf(nodes, new Set(['home'])).map((p) => `${p.name} +${p.more} ${p.goTo || p.note}`), ['row-1 +1 Trip', 'Save +1 Saves the trip'])
 })

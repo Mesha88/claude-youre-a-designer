@@ -4,6 +4,7 @@ import { deviceHeight } from '../ai.ts'
 import type { System } from '../core/tokens.ts'
 import { wirePage, wrapLoose } from '../core/wire.ts'
 import { get, inBars, inPrototype, move, say, set, use, type Rect } from '../store.ts'
+import { reach } from './Canvas.tsx'
 
 /** Drawn over everything on the canvas: the edges of each group. --z keeps them one pixel wide at any zoom.
     A filter makes body the frame for what is fixed, so it has to be as high as the window. */
@@ -93,6 +94,12 @@ const soon = () => { later ||= setTimeout(tell, 50) }; tell()
 new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
 for (const what of ['input', 'change', 'scroll']) addEventListener(what, soon, true)
 addEventListener('click', (e) => byHand(e) && parent.postMessage({ used: true }, '*'))
+addEventListener('keyup', (e) => {
+  // Ctrl+Tab and Alt+Tab only bring someone back to this window.
+  if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return
+  const { left, right, top, bottom } = e.target.getBoundingClientRect()
+  parent.postMessage({ reached: { left, right, top, bottom } }, '*')
+})
 addEventListener('wheel', (e) => {
   const { deltaX, deltaY, ctrlKey, metaKey, shiftKey, clientX, clientY } = e, root = document.documentElement
   for (let el = e.target; el && !ctrlKey && !metaKey; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 1 && (el === root || /auto|scroll/.test(getComputedStyle(el).overflowY))) return
@@ -140,17 +147,17 @@ const press = (on: HTMLElement, init: KeyboardEventInit) => on.dispatchEvent(new
 
 /** The page running right where it is drawn. An AI wrote it, so what it reports can only move the view, press the keys above and change its own drawing. */
 export const WireRun = memo(function WireRun({ html, system, shows }: { html: string; system: System; shows: (html: string) => void }) {
-  return <WirePlayer html={html} system={system} open={follow} close={() => set({ sel: null })} hear={(frame, { used, wheel, key, shows: now }) => {
+  return <WirePlayer html={html} system={system} open={follow} close={() => set({ sel: null })} hear={(frame, { used, wheel, key, reached, shows: now }) => {
+    const box = frame.getBoundingClientRect(), { z } = get().view
     if (typeof now === 'string') shows(now)
     if (used && get().sel && document.activeElement === frame) set({ sel: null })
+    if (reached && document.activeElement === frame) reach({ left: box.x + reached.left * z, right: box.x + reached.right * z, top: box.y + reached.top * z, bottom: box.y + reached.bottom * z })
     // Only what a person pressed just now, and only these keys. The page could make up any other.
     if (key && document.activeElement === frame && navigator.userActivation.isActive) {
       const { ctrlKey, metaKey, shiftKey } = key
       if (KEYS.test(key.key)) press(frame, { key: String(key.key), ctrlKey, metaKey, shiftKey })
       else if (key.code === 'Digit1') press(frame, { code: 'Digit1', shiftKey: true })
     }
-    if (!wheel) return
-    const box = frame.getBoundingClientRect(), { z } = get().view
-    frame.dispatchEvent(new WheelEvent('wheel', { ...wheel, clientX: box.x + wheel.clientX * z, clientY: box.y + wheel.clientY * z, bubbles: true, cancelable: true }))
+    if (wheel) frame.dispatchEvent(new WheelEvent('wheel', { ...wheel, clientX: box.x + wheel.clientX * z, clientY: box.y + wheel.clientY * z, bubbles: true, cancelable: true }))
   }} />
 })

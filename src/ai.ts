@@ -11,7 +11,7 @@ import { root, subtree, topmost, type Node } from './core/tree.ts'
 import { controlsIn, elementIn, outer, swap, tidy } from './html.ts'
 import { placePage } from './features.ts'
 import { briefOf } from './spec.tsx'
-import { boardOf, edit, editMark, featureWith, get, homeTool, move, newId, onCanvas, openMark, pagesOf, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
+import { boardOf, edit, editMark, featureWith, get, homeTool, move, newId, onCanvas, openMark, pagesOf, planId, say, set, worksOn, type Ask, type Board, type Job, type Mark, type Project, type Rect, type Ref, type Screen, type Site } from './store.ts'
 
 export const deviceHeight = (width: number) => (width < 600 ? 844 : width < 1000 ? 1024 : 900)
 const drawnHeight = (id: string, width: number) =>
@@ -133,7 +133,7 @@ function place(p: Project, stage: Screen['stage'], width: number, from?: Screen)
 }
 
 export async function addImages(files: Iterable<File>, at: { x: number; y: number }) {
-  if (get().step === 'plan') return say('Pictures go on the moodboard or into the design step.', true)
+  if (['plan', 'build'].includes(get().step)) return say('Pictures go on the moodboard or into the design step.', true)
   const board = boardOf(get().step)
   for (const file of files) {
     if (!file.type.startsWith('image/')) continue
@@ -521,7 +521,7 @@ export function removeSelected() {
     }
   } else if (sel.type === 'screen' && feature) {
     // In a feature this takes the page out of it. The page itself stays.
-    edit((p) => ({ ...p, features: placePage(p.features, sel.id, feature, '', 0) }))
+    edit((p) => ({ ...p, features: placePage(p.features, planId(p, sel.id), feature, '', 0) }))
   } else {
     // Deleting a drawing takes its design along. Deleting a design brings the drawing back.
     const gone = new Set([sel.id, ...project.screens.filter((s) => s.from === sel.id).map((s) => s.id)])

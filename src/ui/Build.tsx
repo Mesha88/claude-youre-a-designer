@@ -5,12 +5,15 @@ import { askForPlan } from '../ai.ts'
 import type { Plan, Task } from '../core/protocol.ts'
 import { edit, go, set, use, type State } from '../store.ts'
 import { Assistant } from './Assistant.tsx'
+import { Outline } from './Blueprint.tsx'
+import { Canvas } from './Canvas.tsx'
 import { Cards, Picked } from './Cards.tsx'
-import { Notice } from './Composer.tsx'
+import { Dock, Notice, Toolbar } from './Composer.tsx'
 import { Contents, NextDocument, Paper, textNow } from './Paper.tsx'
 import { useReady } from './parts.tsx'
+import { Inspector } from './Side.tsx'
 
-const TABS: [State['tab'], string][] = [['parts', 'Architecture'], ['document', 'Document']]
+const TABS: [State['tab'], string][] = [['parts', 'Architecture'], ['blueprint', 'Blueprint'], ['document', 'Document']]
 
 export function BuildStep() {
   const project = use((s) => s.project), job = use((s) => s.job), tab = use((s) => s.tab)
@@ -19,16 +22,16 @@ export function BuildStep() {
   if (!styled.length) {
     return <main className="stage"><div className="empty"><h2>Design a screen first</h2><p>The document describes your finished designs, so there has to be at least one.</p><button className="primary" onClick={() => go('design')}>Go to design</button></div></main>
   }
-  const text = tab === 'document' ? textNow({ project, job }) : ''
+  const text = tab === 'document' ? textNow({ project, job }) : '', board = tab === 'blueprint'
   return (
-    <div className="system build">
+    <div className={board ? 'workspace' : 'system build'}>
       <NextDocument />
       {/* The tabs stay the same elements on every tab, so they keep the focus. */}
       <nav className="panel left" aria-label="Build">
-        <div className="tabs" role="tablist" aria-label="What to show">
-          {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => set({ tab: id })}>{name}</button>)}
+        <div className="tabs three" role="tablist" aria-label="What to show">
+          {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => set({ tab: id, sel: null, feature: '', tool: 'select' })}>{name}</button>)}
         </div>
-        {tab === 'document' ? <Contents text={text} /> : (
+        {board ? <Outline /> : tab === 'document' ? <Contents text={text} /> : (
           <>
             <h2>Goes into the document</h2>
             {styled.map((s) => <p key={s.id} className="built-from"><Check className="good" />{s.name}</p>)}
@@ -39,7 +42,7 @@ export function BuildStep() {
           </>
         )}
       </nav>
-      {tab === 'document' ? <Paper text={text} /> : (
+      {board ? <><div className="feature"><Canvas><Toolbar /><Dock /></Canvas></div><Inspector /></> : tab === 'document' ? <Paper text={text} /> : (
         <>
           <main className="stage">
             <section className="build-part">
@@ -57,7 +60,7 @@ export function BuildStep() {
           </aside>
         </>
       )}
-      <div className="dock over-page"><Notice /></div>
+      {!board && <div className="dock over-page"><Notice /></div>}
     </div>
   )
 }

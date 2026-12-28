@@ -14,12 +14,12 @@ export function Toolbar() {
   const file = useRef<HTMLInputElement>(null)
   return (
     <div className="toolbar" data-ui>
-      {TOOLS.filter(([id]) => id !== 'try' || proto || step === 'design').map(([id, name, key, Icon]) => (
+      {TOOLS.filter(([id]) => (id === 'try' ? proto || step === 'design' : id !== 'mark' || step !== 'build')).map(([id, name, key, Icon]) => (
         <button key={id} className={id === 'pan' ? 'icon extra' : 'icon'} aria-pressed={tool === id} aria-label={name} title={`${name} (${key})`} onClick={() => set({ tool: id })}><Icon /></button>
       ))}
       {step !== 'mood' && <button className="icon extra" aria-label="Show groups" aria-pressed={outline} title="Show the edges of every group and layer (G)" onClick={showGroups}><Group /></button>}
       {step === 'plan' && <button className="icon" aria-label="Show words" aria-pressed={words} title="Show the words (W)" onClick={() => set({ words: !words })}><Type /></button>}
-      {step !== 'plan' && <button className="icon" aria-label="Add images" title="Add images. You can also drop or paste them." onClick={() => file.current!.click()}><ImagePlus /></button>}
+      {(step === 'mood' || step === 'design') && <button className="icon" aria-label="Add images" title="Add images. You can also drop or paste them." onClick={() => file.current!.click()}><ImagePlus /></button>}
       <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { void addImages([...e.target.files!], centre()).then(showAll); e.target.value = '' }} />
       <span className="divider" />
       <button aria-label="Zoom to 100%" title="Zoom to 100% (Ctrl 0)" className="zoom extra" onClick={() => zoomBy(1 / zoom)}>{Math.round(zoom * 100)}%</button>
