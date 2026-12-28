@@ -27,6 +27,8 @@ export interface Scale {
   key: string
   /** Follows the brand color until someone changes it by hand. */
   auto: boolean
+  /** Shades someone changed by hand, by their name. */
+  own?: Record<string, string>
 }
 export interface Palette { base: string; tones: Tone[]; palette: Scale[] }
 export interface Shade { ref: string; hex: string; ratio: number; /** This is the key color itself. */ exact: boolean }
@@ -69,7 +71,7 @@ export const isDark = (base: string) => contrast(base, '#ffffff') > contrast(bas
 const known = new Map<string, Shade[]>()
 
 export function shades({ base, tones }: Palette, scale: Scale): Shade[] {
-  const id = [scale.name, scale.part, scale.key, base, ...tones.flatMap((t) => [t.name, t.ratio])].join()
+  const id = [scale.name, scale.part, scale.key, JSON.stringify(scale.own), base, ...tones.flatMap((t) => [t.name, t.ratio])].join()
   const old = known.get(id)
   if (old) return old
   const own = contrast(scale.key, base)
@@ -80,7 +82,7 @@ export function shades({ base, tones }: Palette, scale: Scale): Shade[] {
   // Greys carry the borders and quiet text, so a grey only joins where it fits.
   else if (exact < tones.length - 1 && own > tones[exact]?.ratio * 1.2) exact = -1
   const list = tones.map(({ name, ratio }, i) => ({
-    ref: `${scale.name}-${name}`, ratio, exact: i === exact, hex: i === exact ? scale.key : shade(scale.key, base, ratio),
+    ref: `${scale.name}-${name}`, ratio, exact: i === exact && !scale.own?.[name], hex: scale.own?.[name] ?? (i === exact ? scale.key : shade(scale.key, base, ratio)),
   }))
   if (known.size > 400) known.clear()
   known.set(id, list)
@@ -115,29 +117,21 @@ export const newScale = (part: Part, brand: string, taken: string[]): Scale => {
   return { name, part, key: recommend(part, brand), auto: part !== 'brand' && part !== 'accent' }
 }
 
-export const HARMONIES = {
-  near: { label: 'Neighbors', about: 'Calm. The accent feels like part of the brand.', turns: [-35, 35] },
-  opposite: { label: 'Opposite', about: 'Loudest contrast. Good for one thing that must stand out.', turns: [180] },
-  split: { label: 'Split', about: 'Strong contrast that is easier to balance than a straight opposite.', turns: [150, 210] },
-  triad: { label: 'Triad', about: 'Lively and even. Good for charts and categories.', turns: [120, 240] },
-} as const
-export type Harmony = keyof typeof HARMONIES
-
-export interface Idea { key: string; /** The status color people could mistake it for, or ''. */ near: string }
-
-export function ideas(p: Palette, harmony: Harmony): Idea[] {
+/** A color as strong as the brand, in the widest gap between the hues that are there, so it can't be mistaken for one of them. */
+export function accentFor(p: Palette): string {
   const brand = p.palette.find((s) => s.part === 'brand')
-  if (!brand) return []
+  if (!brand) return '#8a8f98'
   const [l, c, h] = lch(brand.key)
-  return HARMONIES[harmony].turns.map((turn) => {
-    const hue = (h + turn + 360) % 360
-    const near = p.palette.find((s) => s.part in STATUS && hueGap(lch(s.key)[2], hue) < 25)
-    return { key: toHex([Math.min(0.72, Math.max(0.5, l)), Math.max(0.1, c), hue]), near: near?.name ?? '' }
-  })
+  const hues = p.palette.map((s) => lch(s.key)).filter(([, c]) => c > 0.04).map(([, , hue]) => hue).sort((a, b) => a - b)
+  const gaps = hues.map((hue, i) => [hue, (hues[(i + 1) % hues.length]! - hue + 360) % 360 || 360] as const)
+  const [from, gap] = gaps.sort((a, b) => b[1] - a[1])[0] ?? [h, 360]
+  return toHex([Math.min(0.72, Math.max(0.6, l)), Math.max(0.1, c), (from + gap / 2) % 360])
 }
 
-const ORDER: Part[] = ['brand', 'neutral', 'success', 'warning', 'danger', 'info', 'accent']
-/** Brand first, then greys, status colors and accents. */
+const ORDER: Part[] = ['brand', 'neutral', 'accent', 'success', 'warning', 'danger', 'info']
+/** Colors that mean something in every product. The rest make up the brand. */
+export const isStatus = (part: Part): part is Status => part in STATUS
+/** The brand, its greys and accents first, then the status colors. */
 export const inOrder = (palette: Scale[]) => palette.toSorted((a, b) => ORDER.indexOf(a.part) - ORDER.indexOf(b.part))
 
 export function reviewPalette(p: Palette): string[] {

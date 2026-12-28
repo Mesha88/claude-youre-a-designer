@@ -30,9 +30,9 @@ export function applyDirection(s: System, d: Direction): System {
   return d.heading === d.body ? next : setFont(addFont(next, 'heading'), 'heading', { family: d.heading })
 }
 
-/** A new brand color. The families that follow the brand move with it. */
-export const withBrand = (palette: Scale[], key: string) =>
-  palette.map((x) => (x.part === 'brand' ? { ...x, key } : x.auto ? { ...x, key: recommend(x.part, key) } : x))
+/** A new brand color. The families that follow the brand move with it, and shades changed by hand for the old one go. */
+const withBrand = (palette: Scale[], key: string) =>
+  palette.map((x) => (x.part === 'brand' ? { ...x, key, own: undefined } : x.auto ? { ...x, key: recommend(x.part, key), own: undefined } : x))
 
 /** Why a direction the AI wrote can't be shown. */
 export function directionProblems(list: Direction[]): string[] {

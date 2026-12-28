@@ -1,6 +1,6 @@
 // Color math: contrast, OKLCH (lightness, strength, hue) and back to hex.
 
-export type Lch = [l: number, c: number, h: number]
+type Lch = [l: number, c: number, h: number]
 
 const channels = (hex: string) =>
   [1, 3, 5].map((i) => {
@@ -69,4 +69,31 @@ export function parseHex(text: string): string | null {
   if (!m) return null
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
   return `#${h.toLowerCase()}`
+}
+
+/** Hue 0 to 360, strength and brightness 0 to 1, the way color boxes work. */
+export type Hsv = [h: number, s: number, v: number]
+
+export function hsv(hex: string): Hsv {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]
+  const v = Math.max(r, g, b)
+  const d = v - Math.min(r, g, b)
+  const h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, v && d / v, v]
+}
+
+export const fromHsv = ([h, s, v]: Hsv) => `#${[5, 3, 1].map((n) => {
+  const k = (n + h / 60) % 6
+  return Math.round((v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255).toString(16).padStart(2, '0')
+}).join('')}`
+
+/** Hue, saturation and lightness as whole numbers, the way CSS writes them. */
+export function hsl([h, s, v]: Hsv): [h: number, s: number, l: number] {
+  const l = v * (1 - s / 2)
+  return [Math.round(h) % 360, Math.round(l && l < 1 ? ((v - l) / Math.min(l, 1 - l)) * 100 : 0), Math.round(l * 100)]
+}
+
+export function fromHsl([h, s, l]: [number, number, number]): Hsv {
+  const v = l / 100 + (s / 100) * Math.min(l / 100, 1 - l / 100)
+  return [h, v && 2 * (1 - l / 100 / v), v]
 }

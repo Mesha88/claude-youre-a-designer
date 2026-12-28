@@ -6,9 +6,9 @@ import { test } from 'node:test'
 import { runTool } from '../../server/build.ts'
 import { flatten, readAnswer } from '../../server/claude.ts'
 import { userContent } from '../../server/prompt.ts'
-import { contrast, lch, toHex } from './color.ts'
+import { contrast, fromHsl, fromHsv, hsl, hsv, lch, toHex } from './color.ts'
 import { exampleNodes } from './components.ts'
-import { BASICS, COUNTS, USUAL, addMissing, ideas, recommend, reviewPalette, shades, tonesFor, type Palette } from './palette.ts'
+import { BASICS, COUNTS, USUAL, accentFor, addMissing, recommend, reviewPalette, shades, tonesFor, type Palette } from './palette.ts'
 import {
   JOBS, PRESETS, RATIO_NAMES, SCALE_NAMES, THREADS, addFont, allWeights, applyPreset, buildType, closestScale, countPerFont, isPreset, limitOf, linePx, madeBy, makeSizes, removeFont, setFont,
   setsFor, sizesOf, textStep, typeScale, withMax,
@@ -410,7 +410,27 @@ test('recommended status colors keep their distance from the brand and from each
   assert.deepEqual(reviewPalette(paletteOf('#2b57e0')), [])
   assert.notEqual(recommend('danger', '#e11d48'), recommend('danger', '#2b57e0'), 'a red brand moves danger')
   assert.deepEqual(BASICS.filter((b) => !paletteOf('#2b57e0').palette.some((s) => s.part === b)), [])
-  assert.equal(ideas(paletteOf('#2b57e0'), 'triad').length, 2)
+})
+
+test('a new color is far from every hue that is there', () => {
+  for (const brand of BRANDS) {
+    const p = paletteOf(brand)
+    const hues = p.palette.map((s) => lch(s.key)).filter(([, c]) => c > 0.04).map(([, , h]) => h)
+    const hue = lch(accentFor(p))[2]
+    assert.ok(hues.every((h) => Math.abs(((hue - h + 540) % 360) - 180) > 20), `${accentFor(p)} next to ${brand}`)
+  }
+})
+
+test('the color box shows the color it was given', () => {
+  for (const hex of [...BRANDS, '#000000', '#ffffff', '#808080', '#ff0000']) assert.equal(fromHsv(hsv(hex)), hex)
+  assert.deepEqual([hsl(hsv('#ff0000')), hsl(hsv('#000000')), hsl(hsv('#336699')), fromHsv(fromHsl([210, 50, 40]))], [[0, 100, 50], [0, 0, 0], [210, 50, 40], '#336699'])
+})
+
+test('a shade changed by hand stays, and only that one', () => {
+  const p = paletteOf('#2b57e0')
+  const brand = p.palette[0]!
+  const [before, after] = [shades(p, brand), shades(p, { ...brand, own: { [p.tones[0]!.name]: '#ffeeaa' } })]
+  assert.deepEqual(after.map((s) => s.hex), ['#ffeeaa', ...before.slice(1).map((s) => s.hex)])
 })
 
 test('suggested semantic colors are readable in every state, for any brand and page', () => {
@@ -496,6 +516,9 @@ test('text that got hard to read moves to the closest shade that works', () => {
 
 test('changing the brand moves suggested roles and leaves hand-picked ones alone', () => {
   const mine = { ...DEFAULT_SYSTEM, roles: DEFAULT_SYSTEM.roles.map((r) => (r.job === 'border' ? { ...r, ref: 'neutral-600' } : r)) }
+  const own = withPalette({ ...mine, base: '#ffffff' }, { palette: mine.palette.map((x) => ({ ...x, own: { 500: '#123456' } })) })
+  const kept = (base: string) => withPalette(own, { base }).palette.every((x) => x.own)
+  assert.deepEqual([kept('#fafafa'), kept('#16181d')], [true, false], 'shades made for a light page go on a dark one')
   const next = withPalette(mine, paletteOf('#facc15'))
   const ref = (job: string) => next.roles.find((r) => r.job === job)!.ref
   assert.equal(ref('border'), 'neutral-600')

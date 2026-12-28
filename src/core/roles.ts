@@ -266,6 +266,8 @@ export function withCount<S extends Palette & { roles: Role[] }>(s: S, n: number
  */
 export function withPalette<S extends Palette & { roles: Role[] }>(s: S, patch: Partial<Palette>): S {
   const next = { ...s, ...patch }
+  // A shade picked by hand for a light page can't be read on a dark one.
+  if (isDark(s.base) !== isDark(next.base)) next.palette = next.palette.map((x) => ({ ...x, own: undefined }))
   const [before, after] = [suggest(s), suggest(next)]
   const [was, now] = [swatches(s), swatches(next)]
   const keep = (ref: string) => {

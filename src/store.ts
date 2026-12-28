@@ -75,6 +75,8 @@ export interface State {
   step: StepId
   /** The open page of the design system: a group, "preview", or "component:" and its name. */
   section: string
+  /** What the color box changes: a color, such as "brand", or one of its shades, such as "brand-300". */
+  color: string
   tool: Tool
   /** Shows the edges of every group and layer. */
   outline: boolean
@@ -102,7 +104,7 @@ const EMPTY: Project = {
   system: DEFAULT_SYSTEM, screens: [], brief: '', stack: '', plan: null, folder: '',
 }
 const FRESH = {
-  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', tool: 'select', outline: false, play: {}, sel: null, target: '', off: [], view: { x: 80, y: 96, z: 0.5 },
+  project: EMPTY, past: [], future: [], step: 'mood', section: 'type', color: 'brand', tool: 'select', outline: false, play: {}, sel: null, target: '', off: [], view: { x: 80, y: 96, z: 0.5 },
   job: null, opening: [], proposal: null, notice: null, save: 'loading', error: '',
 } satisfies Partial<State>
 
