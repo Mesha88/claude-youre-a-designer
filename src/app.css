@@ -55,6 +55,8 @@ button[aria-pressed='true'] { background: var(--accent-soft); color: #9fd3ff; }
 input:not([type='color']), select, textarea { padding: 0.3125rem var(--s2); border: 1px solid transparent; background: var(--control); min-width: 0; }
 :is(input:not([type='color']), select, textarea):hover:not(:disabled) { border-color: var(--line); }
 textarea { width: 100%; resize: vertical; line-height: 1.5; }
+/* Until someone drags it to a height of their own. */
+.panel.right :not(.composer) > textarea:not([style*='height']) { field-sizing: content; min-height: 3rem; max-height: 12rem; }
 ::placeholder { color: var(--ink-3); opacity: 1; }
 input.num { width: 3.75rem; font-variant-numeric: tabular-nums; }
 .grow { flex: 1; min-width: 0; }
