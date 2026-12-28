@@ -60,20 +60,21 @@ export const drawn = (s: System): Drawn => ({ ...s, colors: colorsOf(s, s.roles)
 
 // ---------- scales ----------
 
-export interface Jump { label: string; amount: number; ok: boolean }
+export interface Jump { label: string; ok: boolean }
 
 /** Steps grow by adding: a gap may stay the same or grow, never shrink. slack: by how much it may. most: how many times bigger it may get at once. */
-function gaps(steps: Step[], slack: number, most: number): Jump[] {
+function gaps(steps: Step[], slack: number, most: number, times = false): Jump[] {
   let prev = 0
   return steps.slice(1).map((t, i) => {
     const d = t.px - steps[i].px
     const ok = d > 0 && (prev === 0 || (d >= prev - slack && d <= prev * most))
     if (ok) prev = d
-    return { label: `+${d}`, amount: d, ok }
+    return { label: times ? `${+(t.px / steps[i].px).toFixed(2)}× bigger` : `+${d}`, ok }
   })
 }
 /** One px of slack, because Apple goes 17, 20, 22. */
-export const typeJumps = (steps: Step[]) => gaps(steps, 1, Infinity)
+/** times: says how many times bigger a size is, for scales that are made with a ratio. */
+export const typeJumps = (steps: Step[], times = false) => gaps(steps, 1, Infinity, times)
 export const spaceJumps = (steps: Step[]) => gaps(steps, 0, 2)
 
 /** 1 2 3 4 6 8 12 16 24 32… times the grid. */

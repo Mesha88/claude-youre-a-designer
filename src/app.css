@@ -176,11 +176,17 @@ input[type='color']::-webkit-color-swatch { border: 0; }
 .text-sample { display: grid; gap: var(--s4); margin-top: var(--s8); }
 .text-sample > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); column-gap: var(--s2); align-items: baseline; }
 .text-sample p { max-width: 65ch; overflow-wrap: anywhere; text-wrap: pretty; }
-.jump-slot { align-self: end; height: 0; position: relative; }
-.jump { position: absolute; inset-inline: 0; top: var(--s3); translate: 0 -50%; display: grid; grid-template-columns: 1fr 4.5rem; align-items: center; gap: var(--s2); padding-block: var(--s1); background: var(--canvas); }
-.jump-track { position: relative; height: 0.625rem; }
-.jump-bar { position: absolute; inset-block: 0; left: 0; border-radius: 0 0.25rem 0.25rem 0; background: var(--accent); transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.jump.off .jump-bar { background: var(--warn); }
+/* With little room the code value goes, so the letters keep clear of the bars. */
+.ladder.with-jumps { container-type: inline-size; }
+@container (max-width: 36rem) {
+  .with-jumps :is(.ladder-head, li) { --cols: 5rem 2.5rem minmax(0, 1fr) 10.5rem; }
+  .with-jumps :is(.ladder-rem, .ladder-head > :nth-child(3)) { display: none; }
+}
+.jump { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; align-items: center; gap: var(--s3); }
+.jump-track { height: 0.5rem; }
+.jump-bar { display: flex; justify-content: flex-end; height: 100%; overflow: hidden; border-radius: 0.25rem; background: var(--control-hover); transition: width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.jump-bar i { background: var(--accent); }
+.jump.off .jump-bar i { background: var(--warn); }
 .jump-label { display: flex; align-items: center; gap: var(--s1); }
 .jump.off svg { color: var(--warn); }
 .gap-demo { display: flex; align-items: stretch; height: 1.75rem; }

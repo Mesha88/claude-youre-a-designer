@@ -99,7 +99,7 @@ function Verdict({ issues, group, system }: { issues: string[]; group: Group; sy
   const fix = type?.run ?? (group === 'space' && system.space.length > 2 ? () => editSystem({ space: evenSpace(system.space, system.grid) })
     : missing ? fixPalette : roles !== system.roles ? () => editSystem({ roles }) : null)
   const good = {
-    type: 'Jumps grow steadily from text to headings.', space: 'Jumps grow steadily and sit on the grid.', palette: 'Covers everything an interface needs.',
+    type: 'No jump is clearly smaller than the one before it.', space: 'Jumps grow steadily and sit on the grid.', palette: 'Covers everything an interface needs.',
     roles: 'Every text stays readable, also on hover and when pressed.', radius: 'Every corner is distinct.', size: 'Every size sits on the grid.',
   }[group]
   if (!issues.length) return <p className="verdict good"><Check /> {good}</p>
@@ -115,7 +115,7 @@ function Verdict({ issues, group, system }: { issues: string[]; group: Group; sy
 function Visual({ section, system }: { section: ScaleGroup | 'preview'; system: System }) {
   if (section === 'space') {
     return (
-      <Ladder steps={system.space} jumps={spaceJumps(system.space)} caption="Added by the next step">
+      <Ladder steps={system.space} jumps={spaceJumps(system.space)} caption="Compared to the step before">
         {(t) => <span className="gap-demo"><i /><b style={{ width: `${t.px / 16}rem` }} /><i /></span>}
       </Ladder>
     )

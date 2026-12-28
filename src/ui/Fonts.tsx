@@ -266,7 +266,7 @@ const look = (s: System, t: TypeStep, weight = fontOf(s, t.font).weights[0]) =>
 export function FontsView({ system: s }: { system: System }) {
   const ladder = (job: Job): ReactNode => {
     const steps = sizesOf(s, job)
-    return <Ladder steps={steps} jumps={typeJumps(steps)} caption="Added by the next size">{(t) => <span className="specimen" style={look(s, t)}>Aa</span>}</Ladder>
+    return <Ladder steps={steps} jumps={typeJumps(steps, madeBy(s, job)?.by === 'ratio')} caption="Compared to the size before">{(t) => <span className="specimen" style={look(s, t)}>Aa</span>}</Ladder>
   }
   return (
     <>
@@ -300,7 +300,7 @@ function TextSample({ system: s }: { system: System }) {
   return (
     <section className="text-sample">
       <h2>On real text</h2>
-      {lines.map(([t, words, weight]) => <div key={words}><span className="hint">{t.name} {t.px}/{linePx(t)}</span><p style={look(s, t, weight)}>{words}</p></div>)}
+      {lines.sort(([a], [b]) => b.px - a.px).map(([t, words, weight]) => <div key={words}><span className="hint">{t.name} {t.px}/{linePx(t)}</span><p style={look(s, t, weight)}>{words}</p></div>)}
     </section>
   )
 }
